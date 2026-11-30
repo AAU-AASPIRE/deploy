@@ -33,7 +33,7 @@ from modgen.library import SKILL_STATES, STATES      # noqa: E402
 SESSION = "bench"
 PORT = 4840
 # Every exported channel to duty 0 and disabled, as the container's entrypoint does when FORTE ends
-# (deploy/pi/compose.yaml); through the running container, else through a new one.
+# (forte-runtime's pi/compose.yaml); through the running container, else through a new one.
 OFF = ('for c in /hostsys/class/pwm/pwmchip*/pwm[0-9]*; do [ -d "$c" ] && '
        '{ echo 0 > "$c/duty_cycle"; echo 0 > "$c/enable"; }; done 2>/dev/null')
 PWM_OFF = (f"docker exec forte sh -c '{OFF}' || docker run --rm -v /sys/class/pwm:/hostsys/class/pwm "

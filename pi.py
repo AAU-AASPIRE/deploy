@@ -15,7 +15,7 @@ Pi OS, Ubuntu); the login needs SSH key access and read/write access to /dev/gpi
 ``gpio`` on Raspberry Pi OS, ``dialout`` on Ubuntu). Build FORTE first:
 forte-runtime's ``build-modules.ps1 -Config pi/modules-pi -SkipValidate``.
 
-FORTE runs in a Docker container (deploy/pi/compose.yaml, copied to ~/forte on the Pi) with
+FORTE runs in a Docker container (forte-runtime's pi/compose.yaml, copied to ~/forte on the Pi) with
 host networking and /dev/gpiochip0; it restarts after a reboot unless stopped. The login needs
 to be in group ``docker``. On the Pi: ``cd ~/forte && docker compose ps | logs -f | stop | start``.
 sudo is needed only for the on-board LED; it asks on the terminal or reads ``PI_SUDO_PASSWORD``.
@@ -51,7 +51,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent                # AAU-AASPIRE: the repositories side by side
 SPEC = SPECS / "filling.yaml"
 FORTE = ROOT / "forte-runtime" / "fbe" / "build" / "modules-pi" / "output" / "bin" / "forte"
-DOCKER = TOOLS / "pi"          # Dockerfile, compose.yaml, .dockerignore
+DOCKER = ROOT / "forte-runtime" / "pi"   # FORTE's container: Dockerfile, compose.yaml, .dockerignore
 GPIOCHIP = "eclipse4diac::io::gpiochip::GPIOChip"
 PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0

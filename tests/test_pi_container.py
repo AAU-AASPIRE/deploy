@@ -1,4 +1,4 @@
-"""The Pi's FORTE container (deploy/pi/compose.yaml): its entrypoint turns the stepper's PWM off when
+"""The Pi's FORTE container (forte-runtime's pi/compose.yaml): its entrypoint turns the stepper's PWM off when
 FORTE ends, also when FORTE crashes as it stops (FORTE 3.3.0 segfaults on stop, so the pwmsysfs
 module's own clean-up never runs), and before FORTE starts.
 
@@ -18,7 +18,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bench import OFF  # noqa: E402
 
-COMPOSE = Path(__file__).resolve().parents[1] / "pi" / "compose.yaml"
+COMPOSE = Path(__file__).resolve().parents[2] / "forte-runtime" / "pi" / "compose.yaml"
 CONTAINER = "forte-entrypoint-test"
 
 # Stands in for /usr/local/bin/forte: says what it found at its start, enables the channel as FORTE's
