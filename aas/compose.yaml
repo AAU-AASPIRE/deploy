@@ -24,14 +24,17 @@ x-mongo: &mongo
 
 services:
   # The AASs, their submodels and the registries' descriptors are kept in MongoDB, so a restart of
-  # the stack keeps what was published (until 17 Nov they were in memory). Not published to the host,
-  # hence no password: only the stack's containers reach it. To start empty: aas.py down, then
+  # the stack keeps what was published (until 17 Nov they were in memory), and the agents' journal
+  # (database aaspire). Published on this computer's loopback only, hence no password: the stack's
+  # containers and programs on this computer reach it, nothing on the network. To start empty: aas.py down, then
   # docker volume rm lab-aas_aas-data. BaSyx is pinned to one release (the SNAPSHOT tags of before
   # gave whatever was built last, on a new computer something never tried here).
   mongo:
     image: mongo:7.0
     container_name: lab-mongo
     command: ["--wiredTigerCacheSizeGB", "0.5"]
+    ports:
+      - "127.0.0.1:27017:27017"   # this computer only: the agents' journal (database aaspire), its tests
     volumes:
       - aas-data:/data/db
     healthcheck:
