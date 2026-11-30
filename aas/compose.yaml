@@ -254,6 +254,14 @@ services:
       SUBMODEL_REPO_PATH: http://localhost:8081/submodels
       CD_REPO_PATH: http://localhost:8081/concept-descriptions
       AAS_DISCOVERY_PATH: http://localhost:8084/lookup/shells
+      # Required for the AIMC transformation editor to persist a saved blob.
+      ALLOW_EDITING: 'true'
+      # Styling
+      LOGO_PATH: novo-logo.png
+      PRIMARY_COLOR: '#000eaa'
+      COPYRIGHT_NAME: "Aalborg University"
+    volumes:
+      - ./novo-logo.png:/usr/src/app/dist/Logo/novo-logo.png
     depends_on:
       - aas-environment
 
