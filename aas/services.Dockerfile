@@ -1,6 +1,6 @@
 # AASPIRE's Python services for the lab's AAS stack (compose.yaml here): the skill service (modreg
 # serve: matching, planning and checking for the web UI, the process AAS) and the line's agents
-# (AAS-MAS, python -m aaspire_mas). Built from the folder that holds the repositories side by side
+# (aaspire-mas, python -m aaspire_mas). Built from the folder that holds the repositories side by side
 # (AAU-AASPIRE); services.Dockerfile.dockerignore keeps the context to what is copied:
 #   docker build -f deploy/aas/services.Dockerfile -t lab-services .     (in AAU-AASPIRE)
 # The repositories are installed editable without their dependencies on each other (those name the
@@ -14,8 +14,8 @@ RUN pip install --no-cache-dir "pydantic>=2.9,<3" "defusedxml>=0.7,<1" "pyyaml>=
         "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/68c4a0d1b351ce2c90d05cbb0fa5c4553cf87317.zip"
 COPY iec61499-mgmt-py iec61499-mgmt-py
 COPY aaspire-tools aaspire-tools
-COPY AAS-MAS AAS-MAS
-RUN for r in iec61499-mgmt-py aaspire-tools AAS-MAS; do \
+COPY aaspire-mas aaspire-mas
+RUN for r in iec61499-mgmt-py aaspire-tools aaspire-mas; do \
         pip install --no-cache-dir --no-deps -e "./$r" || exit 1; done
 COPY ontologies ontologies
 COPY aseptic-line/cell/modules aseptic-line/cell/modules

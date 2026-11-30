@@ -90,8 +90,8 @@ jobs:
           ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
-          repository: AAU-AASPIRE/AAS-MAS
-          path: AAS-MAS
+          repository: AAU-AASPIRE/aaspire-mas
+          path: aaspire-mas
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/aseptic-line
