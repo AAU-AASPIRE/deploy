@@ -113,20 +113,6 @@ services:
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
-  xmpp:
-    # The XMPP server the line's agents talk through (AAS-MAS); agents register
-    # their accounts on first start. Lab network only: see prosody.cfg.lua.
-    image: prosodyim/prosody:0.12
-    container_name: lab-xmpp
-    ports:
-      - "5222:5222"
-      - "8095:8095"      # the agents' orders over HTTP: the agents service shares this network
-    extra_hosts:
-      - "host.docker.internal:host-gateway"     # for the agents: modules simulated on this computer
-    volumes:
-      - ./prosody.cfg.lua:/etc/prosody/prosody.cfg.lua:ro
-      - prosody-data:/var/lib/prosody
-
   aas-environment:
     image: eclipsebasyx/aas-environment:2.0.0-milestone-16
     container_name: lab-aas-environment
@@ -278,25 +264,25 @@ services:
         condition: service_healthy
 
   # The line's agents (python -m lineagents, docs/agents.md), the multi-agent orchestrator: only with
-  # the profile agents (python deploy/aas.py up --agents). An agent connects to its JID's domain,
-  # localhost, so the agents share the XMPP server's network (their orders' port 8095 is published
-  # there). Their passwords are made from LINEAGENTS_SECRET, the one lineagents uses on this computer.
+  # the profile agents (python deploy/aas.py up --agents). They talk over Zenoh: this process listens on
+  # 7447 and agents in other processes (a product agent on a PC) connect to it; orders over HTTP on 8095.
   agents:
     image: lab-services:1.0
     pull_policy: never            # built for skill-service
     container_name: lab-agents
     profiles: [agents]
-    network_mode: service:xmpp
+    ports:
+      - "7447:7447"      # Zenoh
+      - "8095:8095"      # orders over HTTP
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # modules simulated on this computer
     command: ["python", "-m", "lineagents", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
-              "--http", "8095"]
+              "--listen", "tcp/0.0.0.0:7447", "--http", "8095"]
     environment:
-      LINEAGENTS_SECRET: ${LINEAGENTS_SECRET:-}
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
     restart: unless-stopped
     depends_on:
-      xmpp:
-        condition: service_started
       mosquitto:
         condition: service_started
       aas-environment:
@@ -304,7 +290,6 @@ services:
 
 volumes:
   influxdb-data:
-  prosody-data:
   influxdb-config:
   skill-registry:
   aas-data:

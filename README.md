@@ -1,11 +1,11 @@
 <img src=".github/icon.png" alt="" width="96" align="right">
 
 # deploy
-Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, XMPP, InfluxDB, the DMP, the state store, the web UI, the services, optionally the simulated stations) by Docker Compose, and a Raspberry Pi set up as an IEC 61499 module.
+Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, InfluxDB, the DMP, the state store, the web UI, the services, optionally the simulated stations) by Docker Compose, and a Raspberry Pi set up as an IEC 61499 module.
 
 | What | Where |
 | --- | --- |
-| The lab's AAS stack: BaSyx with MongoDB, Mosquitto, Prosody, InfluxDB, the DMP, the state store (included from `state-store`), the web UI, the skill service, the agents | `aas/compose.yaml`, `aas.py` (`up`, `status`, `rows`, `down`) |
+| The lab's AAS stack: BaSyx with MongoDB, Mosquitto, InfluxDB, the DMP, the state store (included from `state-store`), the web UI, the skill service, the agents | `aas/compose.yaml`, `aas.py` (`up`, `status`, `rows`, `down`) |
 | The simulated PackML stations (included from `station-simulator`) | `aas/stations.yaml`, `aas.py up --stations` |
 | The stack as one system: the state store and its vocabulary, every mapping installed, a skill call from BaSyx through the DMP to a station with its state in the store, the web UI | `tests/test_stack.py` (`pytest tests/test_stack.py --stack --stations` on a stack that is up); nightly and on demand in CI (`.github/workflows/stack.yml`) |
 | Does the DMP compile every resource aas-model authors (aas-model's catalog through aas-camel-dmp's contract test); in CI with the stack test | `scripts/check_dmp_compiles_models.sh` (uv, Maven, JDK 25) |
