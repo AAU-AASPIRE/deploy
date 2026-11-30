@@ -1,6 +1,6 @@
 # AASPIRE's Python services for the lab's AAS stack (compose.yaml here): the skill service (modreg
 # serve: matching, planning and checking for the web UI, the process AAS) and the line's agents
-# (AAS-MAS, python -m lineagents). Built from the folder that holds the repositories side by side
+# (AAS-MAS, python -m aaspire_mas). Built from the folder that holds the repositories side by side
 # (AAU-AASPIRE); services.Dockerfile.dockerignore keeps the context to what is copied:
 #   docker build -f deploy/aas/services.Dockerfile -t lab-services .     (in AAU-AASPIRE)
 # The repositories are installed editable without their dependencies on each other (those name the

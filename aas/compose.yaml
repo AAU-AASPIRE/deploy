@@ -263,7 +263,7 @@ services:
       aas-environment:
         condition: service_healthy
 
-  # The line's agents (python -m lineagents, docs/agents.md), the multi-agent orchestrator: only with
+  # The line's agents (python -m aaspire_mas, docs/agents.md), the multi-agent orchestrator: only with
   # the profile agents (python deploy/aas.py up --agents). They talk over Zenoh: this process listens on
   # 7447 and agents in other processes (a product agent on a PC) connect to it; orders over HTTP on 8095.
   agents:
@@ -276,7 +276,7 @@ services:
       - "8095:8095"      # orders over HTTP
     extra_hosts:
       - "host.docker.internal:host-gateway"     # modules simulated on this computer
-    command: ["python", "-m", "lineagents", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
+    command: ["python", "-m", "aaspire_mas", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
               "--listen", "tcp/0.0.0.0:7447", "--http", "8095"]
     environment:
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
