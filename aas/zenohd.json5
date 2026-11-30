@@ -1,0 +1,19 @@
+// The line's Zenoh router (zenohd): every agent process connects to it (aaspire-mas, --connect
+// tcp/zenohd:7447 --router). Its storages keep, in memory, the latest of what must outlive its
+// publisher: every agent's interface and every resource's state, so a reader learns them even after
+// the process that published them died. Multicast scouting off: processes connect by address.
+{
+  mode: "router",
+  listen: { endpoints: ["tcp/[::]:7447"] },
+  scouting: { multicast: { enabled: false } },
+  timestamping: { enabled: { router: true, peer: true, client: true } },
+  plugins: {
+    rest: { http_port: 8000 },
+    storage_manager: {
+      storages: {
+        interfaces: { key_expr: "aaspire/*/agent/*/interface", volume: "memory" },
+        state: { key_expr: "aaspire/*/resource/*/state", volume: "memory" },
+      },
+    },
+  },
+}

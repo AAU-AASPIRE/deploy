@@ -266,21 +266,34 @@ services:
       aas-environment:
         condition: service_healthy
 
+  # The line's Zenoh router: every agent process connects to it (the stack's agents, and agents run on
+  # a PC with --connect tcp/<this computer>:7447 --router). Its storages keep the agents' interfaces and
+  # the resources' state in memory (zenohd.json5). Its REST API on this computer only (8000).
+  zenohd:
+    image: eclipse/zenoh:1.10.2   # the version aaspire-mas pins (eclipse-zenoh)
+    container_name: lab-zenohd
+    command: ["-c", "/zenohd.json5"]
+    ports:
+      - "7447:7447"
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./zenohd.json5:/zenohd.json5:ro
+
   # The line's agents (python -m aaspire_mas, docs/agents.md), the multi-agent orchestrator: only with
-  # the profile agents (python deploy/aas.py up --agents). They talk over Zenoh: this process listens on
-  # 7447 and agents in other processes (a product agent on a PC) connect to it; orders over HTTP on 8095.
+  # the profile agents (python deploy/aas.py up --agents). Start-up: the recorder (the journal in
+  # MongoDB, database aaspire), the supervisor, a resource agent per module, the order agent; all as
+  # clients of the router. Orders over HTTP on 8095.
   agents:
     image: lab-services:1.0
     pull_policy: never            # built for skill-service
     container_name: lab-agents
     profiles: [agents]
     ports:
-      - "7447:7447"      # Zenoh
       - "8095:8095"      # orders over HTTP
     extra_hosts:
       - "host.docker.internal:host-gateway"     # modules simulated on this computer
     command: ["python", "-m", "aaspire_mas", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
-              "--listen", "tcp/0.0.0.0:7447", "--http", "8095"]
+              "--connect", "tcp/zenohd:7447", "--router", "--mongo", "mongodb://mongo:27017", "--http", "8095"]
     environment:
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
@@ -288,6 +301,10 @@ services:
     depends_on:
       mosquitto:
         condition: service_started
+      zenohd:
+        condition: service_started
+      mongo:
+        condition: service_healthy
       aas-environment:
         condition: service_healthy
 

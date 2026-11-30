@@ -14,7 +14,7 @@ Web UI http://localhost:3000, AAS environment http://localhost:8081, DMP http://
 InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
-at http://localhost:8095/orders and Zenoh on 7447.
+at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd).
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
