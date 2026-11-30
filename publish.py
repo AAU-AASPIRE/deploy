@@ -2,7 +2,7 @@
 line, and the modules on their Pis.
 
     python publish.py                                # to the stack on this PC (http://localhost:8081)
-    python publish.py --only aas-model               # one part: aas-model | line | modules
+    python publish.py --only aas-model               # one part: aas-model | line | modules | examples
     python publish.py --url http://<server>:8081     # the lab's server: only with the user's go
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
@@ -44,6 +44,10 @@ from modgen import SPECS, load                                  # noqa: E402
 from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
+# aas-model's example AASs (examples/aas: the filling module and its components, the vial and its batch, the open-time
+# example of the execution model's draft 2), as they are exported there.
+EXAMPLES = Path(__file__).resolve().parents[1] / "aas-model" / "examples" / "aas"
+
 # Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target.
 BESIDE_THE_LINE = [SPECS / "filling-2.yaml"]
 
@@ -71,6 +75,15 @@ def modules_beside_the_line() -> dict[str, dict]:
     return found
 
 
+def examples() -> dict[str, dict]:
+    """aas-model's example AASs, each file an AAS environment, by idShort."""
+    found = {}
+    for path in sorted(EXAMPLES.glob("*.json")):
+        env = json.loads(path.read_text(encoding="utf-8"))
+        found[env["assetAdministrationShells"][0]["idShort"]] = env
+    return found
+
+
 def send(server: AasServer, envs: dict[str, dict]) -> None:
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
@@ -82,7 +95,7 @@ def send(server: AasServer, envs: dict[str, dict]) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8081", help="the AAS environment")
-    parser.add_argument("--only", choices=["aas-model", "line", "modules"], help="publish this part only")
+    parser.add_argument("--only", choices=["aas-model", "line", "modules", "examples"], help="publish this part only")
     args = parser.parse_args(argv)
     server = AasServer(args.url, timeout=30)
     if args.only in (None, "aas-model"):
@@ -96,6 +109,9 @@ def main(argv=None) -> int:
     if args.only in (None, "modules"):
         print("== modules beside the line, on their Pis")
         send(server, modules_beside_the_line())
+    if args.only == "examples":
+        print("== aas-model's example AASs")
+        send(server, examples())
     shells = server.listing("shells")
     print(f"{args.url} holds {len(shells)} shells")
     return 0
