@@ -2,7 +2,7 @@
 line, and the modules on their Pis.
 
     python publish.py                                # to the stack on this PC (http://localhost:8081)
-    python publish.py --only aas-model               # one part: aas-model | line | modules | examples
+    python publish.py --only aas-model               # one part: aas-model | line | modules | examples (with the Type AASs)
     python publish.py --url http://<server>:8081     # the lab's server: only with the user's go
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
@@ -45,7 +45,8 @@ from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
 # aas-model's example AASs (examples/aas: the filling module and its components, the vial and its batch, the open-time
-# example of the execution model's draft 2), as they are exported there.
+# example of the execution model's draft 2), as they are exported there, and the Type AASs they are derived from
+# (examples/aas/types, D39), published beside them.
 EXAMPLES = Path(__file__).resolve().parents[1] / "aas-model" / "examples" / "aas"
 
 # Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target.
@@ -76,9 +77,9 @@ def modules_beside_the_line() -> dict[str, dict]:
 
 
 def examples() -> dict[str, dict]:
-    """aas-model's example AASs, each file an AAS environment, by idShort."""
+    """aas-model's example AASs and the Type AASs, each file an AAS environment, by idShort (the types first)."""
     found = {}
-    for path in sorted(EXAMPLES.glob("*.json")):
+    for path in [*sorted((EXAMPLES / "types").glob("*.json")), *sorted(EXAMPLES.glob("*.json"))]:
         env = json.loads(path.read_text(encoding="utf-8"))
         found[env["assetAdministrationShells"][0]["idShort"]] = env
     return found
