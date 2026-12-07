@@ -1,0 +1,93 @@
+"""Plan the slice for one vial from the live state store and publish the Process AAS the controller runs:
+the example line's AASs (the generated filling module in place of the example's, the planar table and
+shuttle 1), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
+(`tree.py`) and its Policy Blob in Vial2mLProcessAAS. Phase 15 step 7 replaces the tree with the process graph.
+
+    python slice/plan_slice.py .cache/filling-aas                    # plan, tree, publish
+    python slice/plan_slice.py .cache/filling-aas --tree tree.xml    # also write the tree
+    python slice/plan_slice.py .cache/filling-aas --plan-only        # print the plan and its losses
+    python slice/plan_slice.py .cache/filling-aas --problem          # print the PDDL problem
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import common
+from aas_model.id_injector import inject_ids
+from aas_model.resource_instances.systems.planar_table import planar_table
+from aas_model.resource_instances.transport.planar_shuttle import planar_shuttle_1
+from modplan.execution import read
+from modreg import model
+from pddl_planner.execution.policy import attach, policy
+from pddl_planner.execution.problem import compile_problem, solve
+from pddl_planner.execution.snapshot import http_select, snapshot
+from pddl_planner.execution.tree import tree
+
+
+def built(aas):
+    inject_ids(aas)
+    return model.environment(aas)
+
+
+def line(filling: Path) -> list[dict]:
+    """The slice's AAS environments: aas-model's examples with the generated module, the table and shuttle 1."""
+    gen = common.generated(filling)
+    envs = [gen.get(p.stem) or json.loads(p.read_text(encoding="utf-8")) for p in sorted(common.EXAMPLES.glob("*.json"))
+            if "OpenTime" not in p.name and "Stoppering" not in p.name]
+    return envs + [built(planar_table()), built(planar_shuttle_1())]
+
+
+def process_aas(t, c) -> dict:
+    pid = common.PROCESS
+    shell = {"modelType": "AssetAdministrationShell", "id": pid, "idShort": pid.rsplit("/", 1)[-1],
+             "assetInformation": {"assetKind": "Instance", "globalAssetId": pid + "/asset"}, "submodels": []}
+    return attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
+                  policy(pid, t, c, "enhsp"))
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("filling", type=Path, help="the folder generate_filling.py wrote")
+    parser.add_argument("--tree", type=Path, help="write the tree's XML here")
+    parser.add_argument("--plan-only", action="store_true", help="plan, print, publish nothing")
+    parser.add_argument("--problem", action="store_true", help="print the PDDL problem and stop")
+    parser.add_argument("--store", default=common.STATE_STORE)
+    parser.add_argument("--url", default=common.AAS_SERVER)
+    args = parser.parse_args(argv)
+
+    envs = line(args.filling)
+    print([common.idshort(e) for e in envs])
+    merged = {k: [x for e in envs for x in e.get(k, [])]
+              for k in ("assetAdministrationShells", "submodels", "conceptDescriptions")}
+    r = read(merged)
+    product = next(e for e in envs if common.idshort(e) == "Vial2mLAAS")
+    shuttle = next(e for e in envs if common.idshort(e) == "planarTableShuttle1AAS")["assetAdministrationShells"][0]["id"]
+    init = snapshot(http_select(f"{args.store}/query"), envs)
+    print("SNAPSHOT", init)
+    # The unit is admitted on shuttle 1 (D35); nothing in the store says so before admission.
+    init[("{unit}", common.SEM + "HeldBy")] = shuttle
+    c = compile_problem(r, envs, product, init)
+    if args.problem:
+        print(c.problem)
+        return 0
+    plan = solve(c)
+    print("PLAN", [(s.capability.path.rsplit("/", 1)[-1], s.bound) for s in plan])
+    print("LOSSES", len(c.losses))
+    for loss in c.losses:
+        print("  ", loss)
+    if args.plan_only:
+        return 0
+    t = tree(c, plan, envs, product, r)
+    if args.tree:
+        args.tree.write_text(t.text(), encoding="utf-8")
+    print("UNWRITTEN", t.unwritten)
+    import publish as P
+    from modreg.service import AasServer
+    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c)})
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
