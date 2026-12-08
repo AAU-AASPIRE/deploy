@@ -1,6 +1,6 @@
 """Plan the slice for one vial from the live state store and publish the Process AAS the controller runs:
-the example line's AASs (the generated filling module in place of the example's, the planar table and
-shuttle 1), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
+the example line's AASs (the generated filling module in place of the example's, the planar table,
+shuttle 1 and the unloading station), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
 (`tree.py`) and its Policy Blob in Vial2mLProcessAAS. Phase 15 step 7 replaces the tree with the process graph.
 
     python slice/plan_slice.py .cache/filling-aas                    # plan, tree, publish
@@ -17,6 +17,7 @@ from pathlib import Path
 import common
 from aas_model.id_injector import inject_ids
 from aas_model.resource_instances.systems.planar_table import planar_table
+from aas_model.resource_instances.stations.unloading_station import unloading_station
 from aas_model.resource_instances.transport.planar_shuttle import planar_shuttle_1
 from modplan.execution import read
 from modreg import model
@@ -32,11 +33,12 @@ def built(aas):
 
 
 def line(filling: Path) -> list[dict]:
-    """The slice's AAS environments: aas-model's examples with the generated module, the table and shuttle 1."""
+    """The slice's AAS environments: aas-model's examples with the generated module, the table, shuttle 1 and the
+    unloading station (where a unit leaves the line, so a shuttle it occupied can be released)."""
     gen = common.generated(filling)
     envs = [gen.get(p.stem) or json.loads(p.read_text(encoding="utf-8")) for p in sorted(common.EXAMPLES.glob("*.json"))
             if "OpenTime" not in p.name and "Stoppering" not in p.name]
-    return envs + [built(planar_table()), built(planar_shuttle_1())]
+    return envs + [built(planar_table()), built(planar_shuttle_1()), built(unloading_station())]
 
 
 def process_aas(t, c) -> dict:
