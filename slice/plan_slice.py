@@ -1,7 +1,9 @@
 """Plan the slice for one vial from the live state store and publish the Process AAS the controller runs:
 the example line's AASs (the generated filling module in place of the example's, the planar table,
 shuttle 1 and the unloading station), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
-(`tree.py`) and its Policy Blob in Vial2mLProcessAAS. Phase 15 step 7 replaces the tree with the process graph.
+(`tree.py`) and its Policy Blob in Vial2mLProcessAAS, and beside it the plan as the process graph (`export.py`: the
+ProcessStructure and Bindings, its claim scopes placed). The controller runs the Policy until phase 15 step 7 has it run the
+graph.
 
     python slice/plan_slice.py .cache/filling-aas                    # plan, tree, publish
     python slice/plan_slice.py .cache/filling-aas --tree tree.xml    # also write the tree
@@ -22,7 +24,8 @@ from aas_model.resource_instances.transport.planar_shuttle import planar_shuttle
 from modplan.execution import read
 from modreg import model
 from pddl_planner.execution.policy import attach, policy
-from pddl_planner.execution.problem import compile_problem, solve
+from pddl_planner.execution.export import export, solve_plan
+from pddl_planner.execution.problem import compile_problem, step_of
 from pddl_planner.execution.snapshot import http_select, snapshot
 from pddl_planner.execution.tree import tree
 
@@ -41,12 +44,16 @@ def line(filling: Path) -> list[dict]:
     return envs + [built(planar_table()), built(planar_shuttle_1()), built(unloading_station())]
 
 
-def process_aas(t, c) -> dict:
+def process_aas(t, c, up_plan, envs, r, holder) -> dict:
+    """The Process AAS: the Policy with the tree, and the plan as the process graph."""
     pid = common.PROCESS
     shell = {"modelType": "AssetAdministrationShell", "id": pid, "idShort": pid.rsplit("/", 1)[-1],
              "assetInformation": {"assetKind": "Instance", "globalAssetId": pid + "/asset"}, "submodels": []}
-    return attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
-                  policy(pid, t, c, "enhsp"))
+    process = attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
+                     policy(pid, t, c, "enhsp"))
+    exported = export(c, up_plan, envs, r, process, holder=holder)
+    print("GRAPH", sorted(exported.graph.nodes), "FINDINGS", [f"{f.code} {f.path}" for f in exported.findings])
+    return exported.environment
 
 
 def main(argv=None) -> int:
@@ -74,7 +81,8 @@ def main(argv=None) -> int:
     if args.problem:
         print(c.problem)
         return 0
-    plan = solve(c)
+    up_plan = solve_plan(c)
+    plan = [step_of(c, a) for a in up_plan.actions]
     print("PLAN", [(s.capability.path.rsplit("/", 1)[-1], s.bound) for s in plan])
     print("LOSSES", len(c.losses))
     for loss in c.losses:
@@ -87,7 +95,7 @@ def main(argv=None) -> int:
     print("UNWRITTEN", t.unwritten)
     import publish as P
     from modreg.service import AasServer
-    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c)})
+    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r, shuttle)})
     return 0
 
 

@@ -12,7 +12,8 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 4. `python slice/publish_slice.py .cache/filling-aas`: aas-model's instances and examples, the generated
    module in place of the example's. Wait until the DMP has applied it (`repairPending` false).
 5. `python slice/prep_module.py`: the module in Execute and free.
-6. `python slice/plan_slice.py .cache/filling-aas`: plan, tree and the Process AAS (`--plan-only`,
+6. `python slice/plan_slice.py .cache/filling-aas`: plan, tree and the Process AAS, with the plan as the process graph
+   beside the Policy (`--plan-only`,
    `--problem`, `--tree tree.xml` to look at it).
 7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090
    -e AAS_SERVER=aas-environment -e AAS_PORT=8081 -e AAS_REGISTRY=aas-registry -e AAS_REGISTRY_PORT=8080
