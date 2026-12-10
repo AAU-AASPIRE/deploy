@@ -13,7 +13,7 @@ authentication, and this reads the same ones:
 
 Each is a JavaScript object literal (the web interface evaluates it): keys unquoted, strings in single
 quotes and hex-encoded, numbers as ``0x..``. The login is ``--user`` (``SWOS_USER``, default ``admin``)
-and ``SWOS_PASSWORD``, or asked on the terminal.
+and ``SWOS_PASSWORD``, default none: the lab's switch has no password (10 Dec). ``--ask`` asks for it.
 
 ``modules`` reads each module Pi's MAC from the Pi itself (``/sys/class/net/eth0/address`` over SSH, as
 pi.py logs in: the ``pi`` target's host and user in the spec) and finds it in the host table. A MAC the
@@ -115,9 +115,10 @@ def main(argv=None):
     parser.add_argument("--switch", default=os.environ.get("SWOS_HOST", SWITCH))
     parser.add_argument("--user", default=os.environ.get("SWOS_USER", "admin"))
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--ask", action="store_true", help="ask for the password")
     args = parser.parse_args(argv)
-    password = os.environ.get("SWOS_PASSWORD")
-    if password is None:
+    password = os.environ.get("SWOS_PASSWORD", "")
+    if args.ask:
         password = getpass.getpass(f"SwOS password for {args.user}@{args.switch}: ")
     switch = Switch(args.switch, args.user, password)
     rows = switch.hosts() if args.command == "hosts" else modules(switch)
