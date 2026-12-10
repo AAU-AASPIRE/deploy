@@ -13,6 +13,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | A module's Raspberry Pi: install FORTE and its container (forte-runtime's `pi/`), run the module, its log | `pi.py` |
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
+| The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
 | The modules run in Python (modpy) on a Pi | `modpy/` |
 
 ```powershell
