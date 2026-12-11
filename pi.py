@@ -7,6 +7,7 @@
     python pi.py module                   # run the module (cell/modules/filling.yaml) on its Pi
     python pi.py module --spec cell/modules/stoppering.yaml --print   # show the boot file
     python pi.py log
+    python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
     python pi.py pools                    # Docker's own networks out of the lab network (172.20.0.0/15)
 
 The Pi's address and login are the ``pi`` target's ``host`` and ``user`` in the module spec
@@ -52,6 +53,7 @@ ROOT = TOOLS.parent                # AAU-AASPIRE: the repositories side by side
 SPEC = SPECS / "filling.yaml"
 FORTE = ROOT / "forte-runtime" / "fbe" / "build" / "modules-pi" / "output" / "bin" / "forte"
 DOCKER = ROOT / "forte-runtime" / "pi"   # FORTE's container: Dockerfile, compose.yaml, .dockerignore
+SERVICE = TOOLS / "module_service"       # the module service: service.py, Dockerfile, compose.yaml
 GPIOCHIP = "eclipse4diac::io::gpiochip::GPIOChip"
 PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
@@ -220,6 +222,18 @@ def manifest(args, spec):
     print(f"manifest: http://{args.host}:8088/manifest.json")
 
 
+def service(args):
+    """Build and start the module service in ~/module-service on the Pi (a compose project of its own: FORTE's
+    container is not touched) and show its health."""
+    ssh(args, "mkdir -p ~/module-service/data ~/forte/manifest ~/forte/boot")
+    files = [SERVICE / f for f in ("service.py", "Dockerfile", "compose.yaml")]
+    subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:module-service/"], check=True)
+    # The login's ids for the container's user, and the docker group's for reading Docker's socket.
+    ssh(args, 'cd ~/module-service && printf "UID=%s\nGID=%s\nDOCKER_GID=%s\n" "$(id -u)" "$(id -g)" '
+              '"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d --build && docker compose ps')
+    print(f"module service: http://{args.host}:8000/health")
+
+
 def log(args):
     """Show the FORTE container log."""
     compose(args, f"logs --no-color --tail {args.lines}")
@@ -245,7 +259,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fn in [("install", install), ("blink", blink), ("module", module), ("log", log),
-                     ("stop", stop), ("start", start), ("status", status), ("pools", pools)]:
+                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service)]:
         sub = commands.add_parser(name)
         sub.set_defaults(fn=fn)
         sub.add_argument("--spec", default=str(SPEC), help="Module spec (its target names the Pi)")
