@@ -203,7 +203,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      # A GET: the DMP's REST routes answer no HEAD (wget --spider), so --spider failed (exit 8) while it was ready.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
       interval: 5s
       timeout: 2s
       retries: 30
