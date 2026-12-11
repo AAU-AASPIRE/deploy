@@ -183,8 +183,14 @@ def check(wait: float, host: str) -> bool:
             break
         print(f"  waiting for: {', '.join(bad)}", flush=True)
         time.sleep(10)
-    results = [(name, *answers(url.replace("HOST", host), ok), url.replace("localhost", host).replace("HOST", host))
-               for name, url, ok in CHECKS]
+    # A part may still be starting when its container runs (the web UI has no health check): asked again for a minute.
+    for attempt in range(7):
+        results = [(name, *answers(url.replace("HOST", host), ok), url.replace("localhost", host).replace("HOST", host))
+                   for name, url, ok in CHECKS]
+        if all(r[1] for r in results) or attempt == 6:
+            break
+        print(f"  not answering yet: {', '.join(r[0] for r in results if not r[1])}", flush=True)
+        time.sleep(10)
     width = max(len(r[0]) for r in results)
     print(f"\n{'Containers':{width}}  {'ok' if not bad else 'NOT ok: ' + ', '.join(bad)} ({len(found)})")
     for name, good, said, url in results:
