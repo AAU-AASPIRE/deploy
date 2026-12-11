@@ -27,10 +27,10 @@ def test_the_env_keeps_its_secrets_and_gets_the_servers_address(tmp_path, monkey
     monkeypatch.setattr(aas, "ENV", env)
     lab_server.environment("172.20.100.172")
     first = env.read_text().splitlines()
-    assert [line.split("=")[0] for line in first] == ["INFLUX_PASSWORD", "INFLUX_TOKEN", "PUBLIC_HOST"]
+    assert [line.split("=")[0] for line in first] == ["INFLUX_PASSWORD", "INFLUX_TOKEN", "PUBLIC_HOST", "MQTT_ADDRESS"]
     lab_server.environment("172.20.100.173")
     again = env.read_text().splitlines()
-    assert again[:2] == first[:2] and again[2] == "PUBLIC_HOST=172.20.100.173"
+    assert again[:2] == first[:2] and again[2:] == ["PUBLIC_HOST=172.20.100.173", "MQTT_ADDRESS=172.20.100.173"]
 
 
 def test_every_repository_the_stack_builds_from_is_pulled():

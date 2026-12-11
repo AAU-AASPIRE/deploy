@@ -20,7 +20,8 @@ remote branch, so what runs is what is pushed. When this repository itself chang
 
 The stack is aas/compose.yaml (aas.py's, the same as on a PC) with aas/server.yaml on top (restart policies), the
 agents' profile on, and PUBLIC_HOST in aas/.env: the address the descriptors and the web UI give out, the server's
-own on the lab network. aas/.env also holds InfluxDB's password and token, made up the first time (aas.py).
+own on the lab network, and MQTT_ADDRESS, the address the broker listens on (the lab address only: a
+Mosquitto of the server's own holds 127.0.0.1:1883). aas/.env also holds InfluxDB's password and token, made up the first time (aas.py).
 
 The check waits (``--wait``, default 600 s) until every container runs and is healthy, then asks each part over
 HTTP; it ends with a table and exits with 1 when something does not answer.
@@ -72,7 +73,7 @@ CHECKS = [
     ("Skill service", "http://localhost:8090/health", {200}),
     ("Agents (orders)", "http://localhost:8095/orders", {200}),
     ("Zenoh router", "tcp://localhost:7447", None),
-    ("MQTT broker", "tcp://localhost:1883", None),
+    ("MQTT broker", "tcp://HOST:1883", None),          # on the lab address only (compose.yaml)
     ("MongoDB", "tcp://localhost:27017", None),
 ]
 ONE_SHOT = {"state-store-vocabulary"}          # runs once at each start and ends
@@ -112,7 +113,7 @@ def address() -> str:
 
 
 def environment(host: str) -> None:
-    """aas/.env: the secrets (made up the first time, as aas.py does) and PUBLIC_HOST."""
+    """aas/.env: the secrets (made up the first time, as aas.py does), PUBLIC_HOST and MQTT_ADDRESS."""
     sys.path.insert(0, str(DEPLOY))
     import aas
     env = aas.ENV
@@ -121,7 +122,8 @@ def environment(host: str) -> None:
         import secrets
         lines += [f"INFLUX_PASSWORD={secrets.token_urlsafe(18)}", f"INFLUX_TOKEN={secrets.token_urlsafe(32)}"]
         print(f"Wrote new secrets to {env}")
-    lines = [line for line in lines if not line.startswith("PUBLIC_HOST=")] + [f"PUBLIC_HOST={host}"]
+    lines = [line for line in lines if not line.startswith(("PUBLIC_HOST=", "MQTT_ADDRESS="))]
+    lines += [f"PUBLIC_HOST={host}", f"MQTT_ADDRESS={host}"]
     env.write_text("\n".join(lines) + "\n", encoding="utf-8")
     os.chmod(env, 0o600)
 
@@ -181,7 +183,8 @@ def check(wait: float, host: str) -> bool:
             break
         print(f"  waiting for: {', '.join(bad)}", flush=True)
         time.sleep(10)
-    results = [(name, *answers(url, ok), url.replace("localhost", host)) for name, url, ok in CHECKS]
+    results = [(name, *answers(url.replace("HOST", host), ok), url.replace("localhost", host).replace("HOST", host))
+               for name, url, ok in CHECKS]
     width = max(len(r[0]) for r in results)
     print(f"\n{'Containers':{width}}  {'ok' if not bad else 'NOT ok: ' + ', '.join(bad)} ({len(found)})")
     for name, good, said, url in results:
