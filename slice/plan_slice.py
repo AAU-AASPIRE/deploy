@@ -2,7 +2,7 @@
 the example line's AASs (the generated filling module in place of the example's, the planar table,
 shuttle 1 and the unloading station), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
 (`tree.py`) and its Policy Blob in Vial2mLProcessAAS, and beside it the plan as the process graph (`export.py`: the
-ProcessStructure and Bindings, its claim scopes placed). The controller runs the Policy until phase 15 step 7 has it run the
+ProcessStructure and Bindings, occupying and releasing as leaves). The controller runs the Policy until phase 15 step 7 has it run the
 graph.
 
     python slice/plan_slice.py .cache/filling-aas                    # plan, tree, publish
@@ -44,14 +44,14 @@ def line(filling: Path) -> list[dict]:
     return envs + [built(planar_table()), built(planar_shuttle_1()), built(unloading_station())]
 
 
-def process_aas(t, c, up_plan, envs, r, holder) -> dict:
+def process_aas(t, c, up_plan, envs, r) -> dict:
     """The Process AAS: the Policy with the tree, and the plan as the process graph."""
     pid = common.PROCESS
     shell = {"modelType": "AssetAdministrationShell", "id": pid, "idShort": pid.rsplit("/", 1)[-1],
              "assetInformation": {"assetKind": "Instance", "globalAssetId": pid + "/asset"}, "submodels": []}
     process = attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
                      policy(pid, t, c, "enhsp"))
-    exported = export(c, up_plan, envs, r, process, holder=holder)
+    exported = export(c, up_plan, envs, r, process)
     print("GRAPH", sorted(exported.graph.nodes), "FINDINGS", [f"{f.code} {f.path}" for f in exported.findings])
     return exported.environment
 
@@ -95,7 +95,7 @@ def main(argv=None) -> int:
     print("UNWRITTEN", t.unwritten)
     import publish as P
     from modreg.service import AasServer
-    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r, shuttle)})
+    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r)})
     return 0
 
 
