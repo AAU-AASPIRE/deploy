@@ -9,6 +9,8 @@ graph.
     python slice/plan_slice.py .cache/filling-aas --tree tree.xml    # also write the tree
     python slice/plan_slice.py .cache/filling-aas --plan-only        # print the plan and its losses
     python slice/plan_slice.py .cache/filling-aas --problem          # print the PDDL problem
+    python slice/plan_slice.py .cache/filling-aas --fond             # the graph from PR2's FOND policy (outcomes as
+                                                                     # guarded edges); the Policy Blob stays ENHSP's
 """
 from __future__ import annotations
 
@@ -24,8 +26,8 @@ from aas_model.resource_instances.transport.planar_shuttle import planar_shuttle
 from modplan.execution import read
 from modreg import model
 from pddl_planner.execution.policy import attach, policy
-from pddl_planner.execution.export import export, solve_plan
-from pddl_planner.execution.problem import compile_problem, step_of
+from pddl_planner.execution.export import export, export_policy, solve_plan
+from pddl_planner.execution.problem import FOND, compile_problem, solve_policy, step_of
 from pddl_planner.execution.snapshot import http_select, snapshot
 from pddl_planner.execution.tree import tree
 
@@ -44,14 +46,15 @@ def line(filling: Path) -> list[dict]:
     return envs + [built(planar_table()), built(planar_shuttle_1()), built(unloading_station())]
 
 
-def process_aas(t, c, up_plan, envs, r) -> dict:
-    """The Process AAS: the Policy with the tree, and the plan as the process graph."""
+def process_aas(t, c, up_plan, envs, r, fond=None) -> dict:
+    """The Process AAS: the Policy with the tree, and the plan as the process graph (or, given `fond`, the FOND problem
+    compiled from the same state, PR2's policy as the graph)."""
     pid = common.PROCESS
     shell = {"modelType": "AssetAdministrationShell", "id": pid, "idShort": pid.rsplit("/", 1)[-1],
              "assetInformation": {"assetKind": "Instance", "globalAssetId": pid + "/asset"}, "submodels": []}
     process = attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
                      policy(pid, t, c, "enhsp"))
-    exported = export(c, up_plan, envs, r, process)
+    exported = export_policy(fond, solve_policy(fond), envs, r, process) if fond else export(c, up_plan, envs, r, process)
     print("GRAPH", sorted(exported.graph.nodes), "FINDINGS", [f"{f.code} {f.path}" for f in exported.findings])
     return exported.environment
 
@@ -62,6 +65,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tree", type=Path, help="write the tree's XML here")
     parser.add_argument("--plan-only", action="store_true", help="plan, print, publish nothing")
     parser.add_argument("--problem", action="store_true", help="print the PDDL problem and stop")
+    parser.add_argument("--fond", action="store_true", help="publish the graph of PR2's FOND policy")
     parser.add_argument("--store", default=common.STATE_STORE)
     parser.add_argument("--url", default=common.AAS_SERVER)
     args = parser.parse_args(argv)
@@ -95,7 +99,8 @@ def main(argv=None) -> int:
     print("UNWRITTEN", t.unwritten)
     import publish as P
     from modreg.service import AasServer
-    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r)})
+    fond = compile_problem(r, envs, product, init, formalism=FOND) if args.fond else None
+    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r, fond)})
     return 0
 
 
