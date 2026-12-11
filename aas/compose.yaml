@@ -132,7 +132,8 @@ services:
       BASYX_AASREPOSITORY_FEATURE_DISCOVERYINTEGRATION: http://aas-discovery:8081
       BASYX_AASREPOSITORY_FEATURE_REGISTRYINTEGRATION: http://aas-registry:8080
       BASYX_SUBMODELREPOSITORY_FEATURE_REGISTRYINTEGRATION: http://sm-registry:8080
-      BASYX_EXTERNALURL: http://localhost:8081
+      # The address the descriptors give for the repository: this computer's, or the server's (PUBLIC_HOST in .env).
+      BASYX_EXTERNALURL: http://${PUBLIC_HOST:-localhost}:8081
       # An Operation with an invocationDelegation qualifier is invoked at that URL (the DMP's).
       BASYX_SUBMODELREPOSITORY_FEATURE_OPERATION_DELEGATION_ENABLED: "true"
       # Since BaSyx 2.0.0-milestone-16 a delegation to a private address is refused (HTTP 424) unless its
@@ -230,19 +231,20 @@ services:
       CONFIGURATOR_INFLUX_BUCKET: ap2030
       CONFIGURATOR_INFLUX_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
       CONFIGURATOR_AAS_URL: http://aas-environment:8081
-      CONFIGURATOR_PUBLIC_URL: http://localhost:${WEB_UI_PORT:-3000}
+      CONFIGURATOR_PUBLIC_URL: http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-3000}
       # The AIMC plugin: what the DMP made of each mapping (its status and diagnostics), proxied read-only.
       DMP_STATUS_URL: http://dmp:8080/management/status
       DMP_MAPPINGS_URL: http://dmp:8080/management/mappings
       # The TimeSeries plugin: the LinkedSegments' query API on InfluxDB, the token added by the proxy.
       INFLUXDB_PROXY_ORIGIN: http://influxdb:8086
       INFLUXDB_PROXY_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
-      AAS_REGISTRY_PATH: http://localhost:8082/shell-descriptors
-      SUBMODEL_REGISTRY_PATH: http://localhost:8083/submodel-descriptors
-      AAS_REPO_PATH: http://localhost:8081/shells
-      SUBMODEL_REPO_PATH: http://localhost:8081/submodels
-      CD_REPO_PATH: http://localhost:8081/concept-descriptions
-      AAS_DISCOVERY_PATH: http://localhost:8084/lookup/shells
+      # Where the browser reaches the stack: this computer, or the server (PUBLIC_HOST in .env, lab_server.py).
+      AAS_REGISTRY_PATH: http://${PUBLIC_HOST:-localhost}:8082/shell-descriptors
+      SUBMODEL_REGISTRY_PATH: http://${PUBLIC_HOST:-localhost}:8083/submodel-descriptors
+      AAS_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/shells
+      SUBMODEL_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/submodels
+      CD_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/concept-descriptions
+      AAS_DISCOVERY_PATH: http://${PUBLIC_HOST:-localhost}:8084/lookup/shells
     depends_on:
       - aas-environment
 

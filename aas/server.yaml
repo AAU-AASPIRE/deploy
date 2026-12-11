@@ -1,0 +1,14 @@
+# The stack on the lab's research server (lab_server.py): compose.yaml with this on top. Every service that
+# runs comes back after a reboot or a crash; the one-shot vocabulary load and the agents keep their own.
+services:
+  mongo: {restart: unless-stopped}
+  aas-registry: {restart: unless-stopped}
+  sm-registry: {restart: unless-stopped}
+  aas-discovery: {restart: unless-stopped}
+  mosquitto: {restart: unless-stopped}
+  aas-environment: {restart: unless-stopped}
+  influxdb: {restart: unless-stopped}
+  dmp: {restart: unless-stopped}
+  aas-web-ui: {restart: unless-stopped}
+  skill-service: {restart: unless-stopped}
+  zenohd: {restart: unless-stopped}
