@@ -1,8 +1,8 @@
 """Offline tests of the switch's host table (deploy/switch.py), on answers in SwOS's format.
 
 The answers are written as SwOS's web interface reads them (its ``link.b`` and ``!dhost.b``), with the
-ports the user read in the web interface on 10 Dec: capping Port23, filling-2 Port17, stoppering
-Port18, filling Port19.
+ports the user read in the web interface on 10 Dec: capping Port23, filling-2 (stoppering-2 since 11 Dec)
+Port17, stoppering Port18, filling Port19.
 """
 from pathlib import Path
 import sys
@@ -40,4 +40,4 @@ def test_hosts_name_their_ports_from_the_link_table(monkeypatch):
 
 def test_each_module_is_found_on_the_port_the_user_read(monkeypatch):
     found = {m["module"]: m["port"] for m in switch.modules(offline(monkeypatch))}
-    assert found == {"capping": "Port23", "filling-2": "Port17", "stoppering": "Port18", "filling": "Port19"}
+    assert found == {"capping": "Port23", "stoppering-2": "Port17", "stoppering": "Port18", "filling": "Port19"}

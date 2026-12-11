@@ -45,7 +45,7 @@ from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
 # Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target.
-BESIDE_THE_LINE = [SPECS / "filling-2.yaml"]
+BESIDE_THE_LINE = [SPECS / "stoppering-2.yaml"]
 
 
 def aas_model_instances() -> dict[str, dict]:
