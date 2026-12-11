@@ -13,7 +13,8 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
    module in place of the example's. Wait until the DMP has applied it (`repairPending` false).
 5. `python slice/prep_module.py`: the module in Execute and free.
 6. `python slice/plan_slice.py .cache/filling-aas`: plan, tree and the Process AAS, with the plan as the process graph
-   (`--fond`: the graph of PR2's FOND policy instead, Filling's outcomes as guarded edges; PR2 built as pddl-planner's README says)
+   (`--fond`: the graph of PR2's FOND policy instead, Filling's outcomes as guarded edges; PR2 built as pddl-planner's README says,
+   and the vendored unified-planning first: `PYTHONPATH=../pddl-planner/third_party/unified-planning`)
    beside the Policy (`--plan-only`,
    `--problem`, `--tree tree.xml` to look at it).
 7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090
