@@ -14,6 +14,8 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
 | The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
+| A module's own service on its Pi: its AAS profiles, its position, its health (containers, program, module state, the Pi), HTTP on port 8000 | `module_service/`, `pi.py service` |
+| The registration from the switch: each module's service, its port and so its place around the table (`places.yaml`), written to the module | `register.py` |
 | The modules run in Python (modpy) on a Pi | `modpy/` |
 
 ```powershell
@@ -23,6 +25,8 @@ python -m pytest tests/test_stack.py --stack --stations              # the stack
 python publish.py                                                    # every AAS, created or replaced
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
+python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service
+python register.py --watch 5                                         # place the modules by their switch ports
 ```
 
 The tools find the other repositories beside this one (`AAU-AASPIRE/<repo>`): the line's specs in

@@ -1,0 +1,14 @@
+# Where the module on each switch port stands around the lab's planar table, read by register.py. A place is a
+# side of the table and a flyway along it, counted from the table's base corner (bottom left, x and y 0), in
+# the frame of the planar controller's layouts and the Configurator: west is x = 0, south y = 0, east
+# x = columns * flyway, north y = rows * flyway. The pose is where the module meets the table's edge, on the
+# flyway's middle, its yaw as the Configurator's (south 0, east 90, north 180, west -90).
+#
+# An example (11 Dec 2026) until the user maps the ports in the lab: the four modules plugged in now, around
+# the bottom left corner, two on the west side and two on the south side.
+table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0}
+ports:
+  Port19: {side: west, flyway: 1}    # filling-module, 172.20.100.181
+  Port18: {side: west, flyway: 0}    # stoppering-module, .155
+  Port17: {side: south, flyway: 0}   # stoppering-module-2, .153
+  Port23: {side: south, flyway: 1}   # capping-module, .152
