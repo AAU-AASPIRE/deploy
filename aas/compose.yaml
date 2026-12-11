@@ -223,7 +223,7 @@ services:
     ports:
       - "${WEB_UI_PORT:-3000}:3000"
     environment:
-      # The Configurator (branch feat/configurator): its server side reads the AASs and InfluxDB.
+      # The Configurator: its server side reads the AASs and InfluxDB.
       CONFIGURATOR_COORDINATES_ENABLED: "true"
       CONFIGURATOR_INFLUX_URL: http://influxdb:8086
       CONFIGURATOR_INFLUX_ORG: ap2030

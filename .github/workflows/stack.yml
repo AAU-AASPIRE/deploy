@@ -78,7 +78,6 @@ jobs:
         with:
           repository: AAU-AASPIRE/basyx-aas-web-ui
           path: basyx-aas-web-ui
-          ref: feat/configurator
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/iec61499-mgmt-py
