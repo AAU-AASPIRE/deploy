@@ -19,7 +19,10 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
    `--problem`, `--tree tree.xml` to look at it).
 7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090
    -e AAS_SERVER=aas-environment -e AAS_PORT=8081 -e AAS_REGISTRY=aas-registry -e AAS_REGISTRY_PORT=8080
-   -e STATE_STORE_URL=http://state-store:7878 -e BT_METRICS_DIR=/tmp/metrics bt-controller:execution-model`.
+   -e STATE_STORE_URL=http://state-store:7878 -e BT_METRICS_DIR=/tmp/metrics
+   -e TRACE_INFLUX_URL=http://influxdb:8086 -e TRACE_INFLUX_TOKEN=<INFLUX_TOKEN of aas/.env> bt-controller:execution-model`
+   (the trace, plan D48: spans of each unit's steps, phases and checks in InfluxDB's bucket `execution`, which
+   `aas.py up` creates; without TRACE_INFLUX_URL nothing is traced).
 8. `python slice/run_batch.py --quantity 2 --instances 2`: exits 0 when the batch is COMPLETE.
 
 `two_occupy.py` checks that the module serves two Occupy calls at once (one accepted, one refused).

@@ -11,7 +11,8 @@
     python aas.py down        # stop it (InfluxDB keeps its data in a volume)
 
 Web UI http://localhost:3000, AAS environment http://localhost:8081, DMP http://localhost:8085,
-InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed),
+InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed; buckets ap2030, the DMP's
+series, and execution, the controller's trace),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
 at http://localhost:8095/orders and XMPP on 5222.
@@ -30,6 +31,8 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,6 +42,7 @@ ENV = STACK / ".env"
 DMP = "http://localhost:8085"
 INFLUX = "http://localhost:8086"
 BUCKET = "ap2030"
+TRACE_BUCKET = "execution"      # the executors' trace (plan D48, 4.15): bt-controller's TRACE_INFLUX_BUCKET
 
 
 STATIONS = STACK / "stations.yaml"
@@ -85,6 +89,39 @@ def up(args) -> None:
     keep("LINEAGENTS_SECRET", agents_secret())
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
+    bucket(TRACE_BUCKET)
+
+
+def influx(method: str, path: str, body: dict | None = None) -> dict:
+    request = urllib.request.Request(f"{INFLUX}{path}", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": f"Token {secret('INFLUX_TOKEN')}",
+                                              "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        return json.load(answer)
+
+
+def bucket(name: str, wait: float = 60.0) -> None:
+    """Create InfluxDB's bucket `name` in the org unless it exists (no retention yet: open question 11)."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            with urllib.request.urlopen(f"{INFLUX}/health", timeout=5):
+                break
+        except OSError:
+            if time.monotonic() > deadline:
+                print(f"InfluxDB does not answer at {INFLUX}: bucket {name} not checked")
+                return
+            time.sleep(2)
+    try:
+        if influx("GET", f"/api/v2/buckets?org=ap2030&name={name}").get("buckets"):
+            return
+    except urllib.error.HTTPError as e:
+        if e.code != 404:   # InfluxDB answers a name it does not know with 404
+            raise
+    org = influx("GET", "/api/v2/orgs?org=ap2030")["orgs"][0]["id"]
+    influx("POST", "/api/v2/buckets", {"orgID": org, "name": name, "retentionRules": []})
+    print(f"Created InfluxDB bucket {name}")
 
 
 def down(args) -> None:
