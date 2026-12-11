@@ -10,6 +10,9 @@ Then, on the server or from a development PC:
 
     ssh matrix-research-svr-usr@172.20.100.172 python3 aaspire/deploy/lab_server.py deploy
     python3 lab_server.py deploy          # pull, build, start, check (the default)
+    python3 lab_server.py deploy --agents # ... with the line's agents: they bring every module they find to
+                                          # Execute at their start (a Reset homes its axis): only with the go
+                                          # of whoever is at the line
     python3 lab_server.py pull            # only pull the repositories
     python3 lab_server.py check           # only check what runs
     python3 lab_server.py down            # stop the stack (the data stays in its volumes)
@@ -19,7 +22,7 @@ the stack is built from (REPOS). They are the server's copies, never edited ther
 remote branch, so what runs is what is pushed. When this repository itself changed, the new lab_server.py goes on.
 
 The stack is aas/compose.yaml (aas.py's, the same as on a PC) with aas/server.yaml on top (restart policies), the
-agents' profile on, and PUBLIC_HOST in aas/.env: the address the descriptors and the web UI give out, the server's
+agents' profile only with ``--agents`` (a deploy without it removes their container), and PUBLIC_HOST in aas/.env: the address the descriptors and the web UI give out, the server's
 own on the lab network, and MQTT_ADDRESS, the address the broker listens on (the lab address only: a
 Mosquitto of the server's own holds 127.0.0.1:1883). aas/.env also holds InfluxDB's password and token, made up the first time (aas.py).
 
@@ -71,7 +74,6 @@ CHECKS = [
     ("State store", "http://localhost:7878/", {200}),
     ("Web UI", "http://localhost:3000/", {200}),
     ("Skill service", "http://localhost:8090/health", {200}),
-    ("Agents (orders)", "http://localhost:8095/orders", {200}),
     ("Zenoh router", "tcp://localhost:7447", None),
     ("MQTT broker", "tcp://HOST:1883", None),          # on the lab address only (compose.yaml)
     ("MongoDB", "tcp://localhost:27017", None),
@@ -128,9 +130,13 @@ def environment(host: str) -> None:
     os.chmod(env, 0o600)
 
 
-def compose(*args: str, quiet: bool = False) -> subprocess.CompletedProcess:
+AGENTS = ("Agents (orders)", "http://localhost:8095/orders", {200})
+
+
+def compose(*args: str, quiet: bool = False, agents: bool = True) -> subprocess.CompletedProcess:
+    profile = ["--profile", "agents"] if agents else []
     return run("docker", "compose", "-f", str(STACK / "compose.yaml"), "-f", str(STACK / "server.yaml"),
-               "--profile", "agents", *args, cwd=STACK, quiet=quiet)
+               *profile, *args, cwd=STACK, quiet=quiet)
 
 
 def containers() -> list[dict]:
@@ -174,6 +180,8 @@ def answers(url: str, ok: set[int] | None) -> tuple[bool, str]:
 
 
 def check(wait: float, host: str) -> bool:
+    checks = CHECKS + ([AGENTS] if any(c.get("Service") == "agents" and c.get("State") == "running"
+                                       for c in containers()) else [])
     """Wait until the containers are up and healthy, then ask every part; print the table."""
     deadline = time.monotonic() + wait
     while True:
@@ -186,7 +194,7 @@ def check(wait: float, host: str) -> bool:
     # A part may still be starting when its container runs (the web UI has no health check): asked again for a minute.
     for attempt in range(7):
         results = [(name, *answers(url.replace("HOST", host), ok), url.replace("localhost", host).replace("HOST", host))
-                   for name, url, ok in CHECKS]
+                   for name, url, ok in checks]
         if all(r[1] for r in results) or attempt == 6:
             break
         print(f"  not answering yet: {', '.join(r[0] for r in results if not r[1])}", flush=True)
@@ -206,6 +214,8 @@ def main(argv=None) -> int:
     parser.add_argument("--host", help="the address the stack gives out (default: the server's on the lab network)")
     parser.add_argument("--wait", type=float, default=600, help="seconds to wait for the containers to be healthy")
     parser.add_argument("--no-pull", action="store_true", help="deploy what is checked out")
+    parser.add_argument("--agents", action="store_true",
+                        help="also the line's agents (they bring the modules they find to Execute: a Reset homes)")
     args = parser.parse_args(argv)
     host = args.host or address()
     if args.command == "down":
@@ -215,12 +225,14 @@ def main(argv=None) -> int:
         if pull() and args.command == "deploy":
             print("deploy changed: going on with its new lab_server.py", flush=True)
             os.execv(sys.executable, [sys.executable, str(DEPLOY / "lab_server.py"), "deploy", "--no-pull",
-                                      "--host", host, "--wait", str(args.wait)])
+                                      "--host", host, "--wait", str(args.wait), *(["--agents"] if args.agents else [])])
         if args.command == "pull":
             return 0
     if args.command == "deploy":
         environment(host)
-        compose("up", "-d", "--build", "--remove-orphans")
+        if not args.agents:                     # not left running from an earlier deploy with --agents
+            compose("rm", "--stop", "--force", "agents")
+        compose("up", "-d", "--build", "--remove-orphans", agents=args.agents)
     return 0 if check(args.wait, host) else 1
 
 
