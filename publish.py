@@ -2,7 +2,7 @@
 line, and the modules on their Pis.
 
     python publish.py                                # to the stack on this PC (http://localhost:8081)
-    python publish.py --only aas-model               # one part: aas-model | line | modules
+    python publish.py --only aas-model               # one part: aas-model | line | modules | pi-modules
     python publish.py --url http://<server>:8081     # the lab's server: only with the user's go
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
@@ -12,8 +12,11 @@ line, and the modules on their Pis.
    shuttles as the controller describes them, the modules and their components, the products and
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
    so the DMP calls the modules that run; the inspection module, planned only, for the PC.
-3. modules: the modules on their Pis that are not on the example line yet (the second filling module),
+3. modules: the modules on their Pis that are not on the example line yet (the second stoppering module),
    each with its components.
+
+``--only pi-modules`` publishes every module that has a Pi (each spec with a ``pi`` target), each with its
+components, described for its Pi, and nothing else: no line, products or planar table.
 
 The ids of 1 and 2 differ (``planarTableAAS`` is aas-model's table, ``PlanarTableAAS`` the
 controller's), so both are on the server side by side. BaSyx keeps them in MongoDB: a restart of
@@ -71,6 +74,18 @@ def modules_beside_the_line() -> dict[str, dict]:
     return found
 
 
+def pi_modules() -> dict[str, dict]:
+    """Every module that runs on a Pi, each with its components, for its Pi, by idShort."""
+    found = {}
+    for path in sorted(SPECS.glob("*.yaml")):
+        spec = load(path)
+        if "pi" not in spec.targets:
+            continue
+        for env in (model.build(p) for p in profiles.describe_all(spec, "pi", spec_path=path.relative_to(LINE).as_posix())):
+            found[env["assetAdministrationShells"][0]["idShort"]] = env
+    return found
+
+
 def send(server: AasServer, envs: dict[str, dict]) -> None:
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
@@ -82,7 +97,7 @@ def send(server: AasServer, envs: dict[str, dict]) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8081", help="the AAS environment")
-    parser.add_argument("--only", choices=["aas-model", "line", "modules"], help="publish this part only")
+    parser.add_argument("--only", choices=["aas-model", "line", "modules", "pi-modules"], help="publish this part only")
     args = parser.parse_args(argv)
     server = AasServer(args.url, timeout=30)
     if args.only in (None, "aas-model"):
@@ -96,6 +111,9 @@ def main(argv=None) -> int:
     if args.only in (None, "modules"):
         print("== modules beside the line, on their Pis")
         send(server, modules_beside_the_line())
+    if args.only == "pi-modules":
+        print("== every module on its Pi")
+        send(server, pi_modules())
     shells = server.listing("shells")
     print(f"{args.url} holds {len(shells)} shells")
     return 0
