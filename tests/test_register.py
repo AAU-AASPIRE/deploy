@@ -75,3 +75,46 @@ def test_a_dry_run_writes_nothing(monkeypatch):
     found = [{"host": "172.20.100.155", "module": "Stoppering", "mac": "2c:cf:67:28:24:b1"}]
     register.register(found, [{"mac": "2c:cf:67:28:24:b1", "port": "Port18"}], table, by_port, write=False)
     assert modules.put == []
+
+
+class Server:
+    """The AAS environment: one module's ModuleBase, without RelativeTo (as the lab's are before it)."""
+
+    def __init__(self):
+        values = [{"idShort": n, "modelType": "Property", "valueType": "xs:double", "value": "0.0"}
+                  for n in ("X", "Y", "Z", "Roll", "Pitch", "Yaw")]
+        self.element = {"idShort": "ModuleBase", "modelType": "SubmodelElementCollection", "value": values}
+        self.puts = []
+
+    def get(self, url, params=None, timeout=None):
+        assert url.endswith("/submodel-elements/Measurements.Coordinates.ModuleBase")
+        return type("Answer", (), {"status_code": 200, "json": lambda _: self.element, "raise_for_status": lambda _: None})()
+
+    def put(self, url, json, timeout=None):
+        self.puts.append(url)
+        self.element = json
+        return type("Answer", (), {"raise_for_status": lambda _: None})()
+
+
+def test_the_place_goes_into_the_modules_aas_relative_to_the_tables_base_once(monkeypatch):
+    pytest.importorskip("modreg")
+    server = Server()
+    monkeypatch.setattr(register.requests, "get", server.get)
+    monkeypatch.setattr(register.requests, "put", server.put)
+    table = "https://smartproductionlab.aau.dk/aas/PlanarTableAAS"
+    shell = "https://smartproductionlab.aau.dk/aas/StopperingModuleAAS"
+    pose = {"x": 0.0, "y": 120.0, "yaw": -90.0}
+    assert register.place_in_aas("http://server:8081", shell, table, "TableBase", pose) == "written"
+    values = {e["idShort"]: e.get("value") for e in server.element["value"]}
+    assert [float(values[n]) for n in ("X", "Y", "Yaw")] == [0.0, 120.0, -90.0]
+    assert [k["value"] for k in values["RelativeTo"]["keys"]] == [
+        f"{table}/submodels/Variables", "Measurements", "Coordinates", "TableBase"]
+    assert register.place_in_aas("http://server:8081", shell, table, "TableBase", pose) == "there"
+    assert len(server.puts) == 1
+
+
+def test_the_modules_aas_is_the_one_its_manifest_names():
+    manifest = {"module": "Capping", "profiles": [{"aas_type": "Component", "id": "c"},
+                                                 {"aas_type": "Module", "id": "https://x/aas/CappingModuleAAS"}]}
+    assert register.module_aas(manifest) == "https://x/aas/CappingModuleAAS"
+    assert register.module_aas(None) is None

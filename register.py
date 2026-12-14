@@ -13,12 +13,19 @@ each MAC is on, places.yaml the place each port is, and the place is written to 
 ``PUT /position``. A module whose port has no place is listed without one; a MAC the switch has not seen
 lately (an idle port ages out after about five minutes) has no port.
 
-Registering a module's AAS at the AAS server from its ``GET /aas`` (modreg's read, build, check, publish) is
-the next step, not done here yet.
+With ``--aas URL`` (the AAS environment, e.g. http://172.20.100.172:8081) the place is written to the module's
+AAS too: its ModuleBase coordinate (Variables/Measurements/Coordinates) where the port is, relative to the planar
+table's TableBase (modreg's frames.place), so the AAS's coordinates make one tree from the table to every
+module's points, as the agents and the web UI read them. The module's AAS is the one its manifest names
+(``GET /aas``), the table's the one with the idShort places.yaml gives.
+
+Registering a module's whole AAS at the AAS server from its ``GET /aas`` (modreg's read, build, check, publish)
+is the next step, not done here yet.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import json
@@ -26,6 +33,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace
 
 import requests
 import yaml
@@ -87,8 +95,51 @@ def services(hosts: list[str]) -> list[dict]:
             for h, a in zip(hosts, answers) if isinstance(a, dict) and "endpoints" in a]
 
 
-def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool) -> list[dict]:
-    """Each module's port and place; its place written to it when it has none or another."""
+def b64(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
+
+
+def table_id(aas: str, table: dict) -> str | None:
+    """The id of the planar table's AAS on the server: the one with the idShort places.yaml names."""
+    answer = requests.get(f"{aas}/shells", params={"idShort": table["aas"]}, timeout=10)
+    answer.raise_for_status()
+    found = [s for s in answer.json().get("result", []) if s.get("idShort") == table["aas"]]
+    return found[0]["id"] if found else None
+
+
+def place_in_aas(aas: str, shell: str, table: str, coordinate: str, pose: dict) -> str:
+    """The module's ModuleBase in its AAS (``shell``, on the server ``aas``) put at ``pose`` relative to
+    the table's (``table``) ``coordinate``; what was done: written, already there, or why not."""
+    from modreg.frames import coordinates, place          # aaspire-tools, beside this repository
+
+    variables = f"{shell}/submodels/Variables"
+    url = f"{aas}/submodels/{b64(variables)}/submodel-elements/Measurements.Coordinates.ModuleBase"
+    answer = requests.get(url, timeout=10)
+    if answer.status_code == 404:
+        return "no ModuleBase"
+    answer.raise_for_status()
+    element = answer.json()
+    env = {"assetAdministrationShells": [{"idShort": "", "id": shell, "assetInformation": {}}],
+           "submodels": [{"idShort": "Variables", "id": variables, "submodelElements": [
+               {"idShort": "Measurements", "value": [{"idShort": "Coordinates", "value": [element]}]}]}]}
+    where = SimpleNamespace(x=pose["x"], y=pose["y"], z=0.0, rx=0.0, ry=0.0, rz=pose["yaw"])
+    placed = coordinates(place(env, "ModuleBase", (table, coordinate), where))["ModuleBase"]
+    if json.dumps(placed, sort_keys=True) == json.dumps(element, sort_keys=True):
+        return "there"
+    requests.put(url, json=placed, timeout=10).raise_for_status()
+    return "written"
+
+
+def module_aas(manifest) -> str | None:
+    """The id of the module's own AAS, from its service's manifest (``GET /aas``)."""
+    profiles = manifest.get("profiles", []) if isinstance(manifest, dict) else []
+    return next((p["id"] for p in profiles if p.get("aas_type") == "Module" and p.get("id")), None)
+
+
+def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool,
+             aas: tuple[str, str] | None = None) -> list[dict]:
+    """Each module's port and place; its place written to it when it has none or another, and with ``aas``
+    (the AAS environment's URL, the table's AAS id) to its AAS's ModuleBase."""
     port_of = {h["mac"]: h["port"] for h in hosts_on_switch}
     for m in found:
         m["port"] = port_of.get(m["mac"])
@@ -105,6 +156,12 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
         if write and not same:
             requests.put(f"http://{m['host']}:{SERVICE_PORT}/position", json=position, timeout=3).raise_for_status()
             m["written"] = True
+        if write and aas:
+            shell = module_aas(ask(m["host"], "/aas", 5.0))
+            try:
+                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], place["pose"]) if shell else "no manifest"
+            except (requests.RequestException, KeyError, TypeError) as error:
+                m["aas"] = f"failed: {error}"
     return found
 
 
@@ -117,9 +174,9 @@ def with_health(found: list[dict]) -> list[dict]:
     return found
 
 
-def once(args, sw, table, by_port) -> list[dict]:
+def once(args, sw, table, by_port, aas=None) -> list[dict]:
     found = services(candidates(args.scan))
-    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run)
+    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, aas=aas)
     return with_health(sorted(found, key=lambda m: m["host"]))
 
 
@@ -131,12 +188,20 @@ def main(argv=None):
     parser.add_argument("--watch", type=float, metavar="SECONDS")
     parser.add_argument("--dry-run", action="store_true", help="write nothing to the modules")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--aas", default=os.environ.get("AAS_URL"), metavar="URL",
+                        help="also put each module's ModuleBase in its AAS on this AAS environment")
     args = parser.parse_args(argv)
     table, by_port = places(Path(args.places))
+    aas = None
+    if args.aas:
+        found = table_id(args.aas, table)
+        if found is None:
+            sys.exit(f"{args.aas} has no AAS {table['aas']}: the modules' bases need the table's to be relative to")
+        aas = (args.aas, found)
     sw = switch.Switch(args.switch, os.environ.get("SWOS_USER", "admin"), os.environ.get("SWOS_PASSWORD", ""))
-    keys = ["module", "host", "port", "place", "written", "health", "state", "problems"]
+    keys = ["module", "host", "port", "place", "written", *(["aas"] if aas else []), "health", "state", "problems"]
     while True:
-        found = once(args, sw, table, by_port)
+        found = once(args, sw, table, by_port, aas)
         print(json.dumps(found, indent=2) if args.json else switch.table(found, keys), flush=True)
         if not args.watch:
             return
