@@ -10,7 +10,7 @@ beside this repository, not the one installed), and checks, in order:
 1. the state store answers and holds the lab vocabulary (state-store, ontologies);
 2. the DMP installs every mapping of every published AAS (aas-model, aas-camel-dmp);
 3. a skill call goes from BaSyx through the DMP to a simulated station and back, and the station's state reaches the
-   state store: Occupy puts the unit in OccupiedBy, Release clears it (station-simulator, the DMP's state sinks);
+   state store: Occupy puts the task in OccupiedBy (D50), Release clears it (station-simulator, the DMP's state sinks);
 4. the web UI answers and proxies the DMP's status for its AIMC plugin (basyx-aas-web-ui).
 
 Without --stack every test is skipped; without the stations (`--stations`), 3 is.
@@ -135,9 +135,9 @@ def test_a_skill_call_reaches_the_station_and_its_state_the_store(published, req
     if not request.config.getoption("--stations"):
         pytest.skip("the stations are not up (aas.py up --stations, pytest --stack --stations)")
     skills = f"{AAS}/submodels/{b64(STATION + '/submodels/Skills')}/submodel-elements"
-    unit = str(uuid.uuid4())
+    task = f"https://smartproductionlab.aau.dk/aas/StackTestProcess/tasks/{uuid.uuid4()}"   # the occupant (D50)
     call = {"inputArguments": [], "clientTimeoutDuration": "PT30S", "inoutputArguments": [
-        {"value": {"modelType": "Property", "idShort": "Uuid", "valueType": "xs:string", "value": unit}}]}
+        {"value": {"modelType": "Property", "idShort": "Uuid", "valueType": "xs:string", "value": task}}]}
     query = (f'SELECT ?o WHERE {{ GRAPH ?g {{ <{STATION}> <{LAB}OccupiedBy> ?o }} }}')
 
     def occupied_by():
@@ -150,7 +150,7 @@ def test_a_skill_call_reaches_the_station_and_its_state_the_store(published, req
         return {v["value"]["idShort"]: v["value"].get("value") for v in answer.get("outputArguments") or []}
 
     assert until(lambda: answered("Occupy").get("State") == "SUCCESS", 60, "Occupy answered SUCCESS")
-    until(lambda: occupied_by() == [f"urn:uuid:{unit}"], 30, "the store says the station serves the unit")
+    until(lambda: occupied_by() == [task], 30, "the store says the station serves the task")
     assert answered("Release").get("State") == "SUCCESS"
     until(lambda: occupied_by() == [], 30, "OccupiedBy cleared")
 
