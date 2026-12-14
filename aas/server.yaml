@@ -12,3 +12,4 @@ services:
   aas-web-ui: {restart: unless-stopped}
   skill-service: {restart: unless-stopped}
   zenohd: {restart: unless-stopped}
+  zenoh-ws: {restart: unless-stopped}

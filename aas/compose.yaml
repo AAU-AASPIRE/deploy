@@ -114,6 +114,7 @@ services:
       # Every address by default; on the research server its lab address only (MQTT_ADDRESS in .env), as a
       # Mosquitto of the server's own (a snap) holds 127.0.0.1:1883 there.
       - "${MQTT_ADDRESS:-0.0.0.0}:1883:1883"
+      - "${MQTT_ADDRESS:-0.0.0.0}:9001:9001"     # MQTT over WebSockets, for the browser
     # The broker the PackML stations' AASs name (aas-model's BROKER, mqtt://mosquitto:1883).
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -283,6 +284,19 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./zenohd.json5:/zenohd.json5:ro
+
+  # The browser's way into Zenoh (the web UI's agents view, zenoh-ts): Zenoh's remote API over WebSockets on
+  # 10000, a client of the router. zenoh-ts and this bridge are 1.10.2, the router's and the agents' version.
+  zenoh-ws:
+    image: lab-zenoh-ws:1.10.2
+    build:
+      context: .
+      dockerfile: zenoh-ws.Dockerfile
+    container_name: lab-zenoh-ws
+    ports:
+      - "10000:10000"
+    depends_on:
+      - zenohd
 
   # The line's agents (python -m aaspire_mas, docs/agents.md), the multi-agent orchestrator: only with
   # the profile agents (python deploy/aas.py up --agents). Start-up: the recorder (the journal in

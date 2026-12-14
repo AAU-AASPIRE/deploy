@@ -76,6 +76,8 @@ CHECKS = [
     ("Skill service", "http://localhost:8090/health", {200}),
     ("Zenoh router", "tcp://localhost:7447", None),
     ("MQTT broker", "tcp://HOST:1883", None),          # on the lab address only (compose.yaml)
+    ("MQTT over WebSockets", "tcp://HOST:9001", None),
+    ("Zenoh for the browser", "tcp://localhost:10000", None),
     ("MongoDB", "tcp://localhost:27017", None),
 ]
 ONE_SHOT = {"state-store-vocabulary"}          # runs once at each start and ends
