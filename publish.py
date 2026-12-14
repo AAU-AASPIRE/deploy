@@ -8,7 +8,8 @@ line, and the modules on their Pis.
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
    ``RESOURCE_FACTORIES``): the stations of the industrial line (loading, dispensing, stoppering,
    capping, inspection, unloading), the planar table and its shuttles, the filling line, the orchestrator and the planner.
-2. line: the example line (``cell/examples/example_line.py``): the line, the planar table and its
+2. line: the example line (``cell/examples/example_line.py``) on the lab's table (``--table lab``: 3 x 4
+   flyways, the modules where their switch ports are, places.yaml): the line, the planar table and its
    shuttles as the controller describes them, the modules and their components, the products and
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
    so the DMP calls the modules that run; the inspection module, planned only, for the PC.
@@ -107,7 +108,7 @@ def main(argv=None) -> int:
         print("== the example line, its modules on their Pis")
         import example_line
         with tempfile.TemporaryDirectory() as out:
-            example_line.main(["--out", out, "--publish", args.url, "--target", "pi"])
+            example_line.main(["--out", out, "--publish", args.url, "--target", "pi", "--table", "lab"])
     if args.only in (None, "modules"):
         print("== modules beside the line, on their Pis")
         send(server, modules_beside_the_line())
