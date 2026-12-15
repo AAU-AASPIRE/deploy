@@ -41,8 +41,8 @@ def test_a_flyway_past_the_side_is_refused():
 def test_the_four_modules_stand_round_the_top_left_corner():
     table, by_port = register.places()
     assert {p: (v["side"], v["flyway"]) for p, v in by_port.items()} == {
-        "Port19": ("west", 2), "Port18": ("west", 3), "Port17": ("north", 0), "Port23": ("north", 1)}
-    assert by_port["Port18"]["pose"] == {"x": -240.0, "y": 720.0, "yaw": 0.0}
+        "Port19": ("west", 1), "Port18": ("west", 2), "Port17": ("north", 0), "Port23": ("north", 1)}
+    assert by_port["Port18"]["pose"] == {"x": -240.0, "y": 480.0, "yaw": 0.0}
 
 
 class Modules:
@@ -70,7 +70,7 @@ def test_a_module_is_placed_once_and_not_again(monkeypatch):
              {"host": "172.20.100.10", "module": "Unseen", "mac": "11:22:33:44:55:66"}]
     done = register.register(found, on_switch, table, by_port, write=True)
     assert [(m["port"], m["place"], m["written"]) for m in done] == [
-        ("Port18", "west 3", True), ("Port5", None, False), (None, None, False)]
+        ("Port18", "west 2", True), ("Port5", None, False), (None, None, False)]
     url, put = modules.put[0]
     assert url == "http://172.20.100.155:8000/position" and put["relative_to"] == ["PlanarTableAAS", "TableBase"]
     modules.positions["172.20.100.155"] = put             # the module keeps it
