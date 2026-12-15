@@ -19,6 +19,16 @@ TABLE = {"aas": "PlanarTableAAS", "coordinate": "TableBase", "columns": 3, "rows
     ("north", 2, {"x": 600.0, "y": 960.0, "yaw": 180.0}),
 ])
 def test_a_place_is_where_the_module_meets_the_tables_edge(side, flyway, pose):
+    assert register.front(TABLE, side, flyway) == pose
+
+
+@pytest.mark.parametrize("side, flyway, pose", [
+    ("south", 1, {"x": 480.0, "y": -240.0, "yaw": 0.0}),       # facing north, its right is east
+    ("west", 3, {"x": -240.0, "y": 720.0, "yaw": -90.0}),      # facing east, its right is south
+    ("north", 1, {"x": 240.0, "y": 1200.0, "yaw": 180.0}),     # facing south, its right is west
+    ("east", 0, {"x": 960.0, "y": 240.0, "yaw": 90.0}),        # facing west, its right is north
+])
+def test_a_modules_base_is_its_outer_right_corner(side, flyway, pose):
     assert register.pose(TABLE, side, flyway) == pose
 
 
@@ -31,7 +41,7 @@ def test_the_four_modules_stand_round_the_top_left_corner():
     table, by_port = register.places()
     assert {p: (v["side"], v["flyway"]) for p, v in by_port.items()} == {
         "Port19": ("west", 2), "Port18": ("west", 3), "Port17": ("north", 0), "Port23": ("north", 1)}
-    assert by_port["Port18"]["pose"] == {"x": 0.0, "y": 840.0, "yaw": -90.0}
+    assert by_port["Port18"]["pose"] == {"x": -240.0, "y": 720.0, "yaw": -90.0}
 
 
 class Modules:

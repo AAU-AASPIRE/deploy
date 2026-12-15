@@ -29,6 +29,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -46,8 +47,9 @@ SUBNET = "172.20.100.0/24"
 YAW = {"south": 0.0, "east": 90.0, "north": 180.0, "west": -90.0}
 
 
-def pose(table: dict, side: str, flyway: int) -> dict:
-    """Where a module on ``side`` at ``flyway`` (from the base corner) meets the table's edge."""
+def front(table: dict, side: str, flyway: int) -> dict:
+    """Where a module on ``side`` at ``flyway`` (from the base corner) meets the table's edge: the middle of
+    its front, and its heading."""
     f = float(table["flyway"])
     width, height = table["columns"] * f, table["rows"] * f
     along = (flyway + 0.5) * f
@@ -55,6 +57,19 @@ def pose(table: dict, side: str, flyway: int) -> dict:
     if along > (height if side in ("west", "east") else width):
         raise ValueError(f"flyway {flyway} is past the {side} side's end")
     return {"x": x, "y": y, "yaw": YAW[side]}
+
+
+def pose(table: dict, side: str, flyway: int) -> dict:
+    """Where the base of a module on ``side`` at ``flyway`` is: its outer right corner, seen from the module
+    towards the table (since 15 Dec 2026; before, the middle of its front). In the module's frame, X to the
+    right and Y towards the table, the corner is (W/2, -D) from the front's middle; W and D the module's
+    footprint (places.yaml's ``module``, one flyway each by default)."""
+    at = front(table, side, flyway)
+    size = table.get("module") or {}
+    u, v = float(size.get("width", table["flyway"])) / 2, -float(size.get("depth", table["flyway"]))
+    a = math.radians(at["yaw"])
+    return {"x": round(at["x"] + u * math.cos(a) - v * math.sin(a), 6) + 0.0,
+            "y": round(at["y"] + u * math.sin(a) + v * math.cos(a), 6) + 0.0, "yaw": at["yaw"]}
 
 
 def places(path: Path = PLACES) -> tuple[dict, dict]:

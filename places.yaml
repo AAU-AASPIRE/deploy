@@ -1,14 +1,16 @@
 # Where the module on each switch port stands around the lab's planar table, read by register.py. A place is a
 # side of the table and a flyway along it, counted from the table's base corner (bottom left, x and y 0), in
 # the frame of the planar controller's layouts and the Configurator: west is x = 0, south y = 0, east
-# x = columns * flyway, north y = rows * flyway. The pose is where the module meets the table's edge, on the
-# flyway's middle, its yaw as the Configurator's (south 0, east 90, north 180, west -90).
+# x = columns * flyway, north y = rows * flyway. The module's front meets the table's edge on the flyway's
+# middle; the pose is its base, its outer right corner seen from the module towards the table (``module``:
+# its footprint, one flyway each until the modules are measured), its yaw as the Configurator's (south 0,
+# east 90, north 180, west -90).
 #
 # The four modules plugged in now stand around the top left corner, two on the west side and two on the north
 # side (the user, 15 Dec 2026: the example of 11 Dec had them mirrored, round the bottom left corner, where
 # KUKA1, the infeed robot, stands; KUKA4, the outfeed robot, stands in the bottom right corner). They move
 # apart as the table gets more room.
-table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0}
+table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0, module: {width: 240.0, depth: 240.0}}
 ports:
   Port19: {side: west, flyway: 2}    # filling-module, 172.20.100.181
   Port18: {side: west, flyway: 3}    # stoppering-module, .155
