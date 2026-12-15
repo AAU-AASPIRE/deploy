@@ -64,7 +64,8 @@ class Bench:
         target = self.spec.targets[args.target]
         self.host, self.user = args.host or target.host, args.user or target.user or "admin"
         self.axis = Axis(self.spec)
-        self.ua = ModuleUa(PORT, self.spec.module, host=self.host)
+        self.port = getattr(args, "port", None) or PORT
+        self.ua = ModuleUa(self.port, self.spec.module, host=self.host)
 
     def value(self, item: str):
         return self.ua.value(f"Equipment/{self.axis.name}/{item}")
@@ -99,9 +100,10 @@ class Bench:
         except Exception as e:
             print("    Abort failed:", e, flush=True)
 
-    def guarded(self, limit: float, start, done, what: str) -> bool:
+    def guarded(self, limit: float, start, done, what: str, verbose: bool = True) -> bool:
         """``start`` a motion under a timer started first; True once ``done()``. Past ``limit`` s, or
-        when a call or a read fails, the PWM goes off over SSH and the module is aborted."""
+        when a call or a read fails, the PWM goes off over SSH and the module is aborted; Ctrl-C aborts
+        the module (everything off). ``verbose``: print the axis every 0.1 s meanwhile."""
         fired = threading.Event()
         timer = threading.Timer(limit, lambda: (fired.set(), self.pwm_off(f"{what} not done in {limit:.1f} s")))
         timer.start()
@@ -113,12 +115,18 @@ class Bench:
                 timer.cancel()
                 return False
             while not fired.is_set():
-                print(f"  {time.monotonic() - t0:4.1f} s  {self.show()}", flush=True)
+                if verbose:
+                    print(f"  {time.monotonic() - t0:4.1f} s  {self.show()}", flush=True)
                 if done():
                     timer.cancel()
                     print(f"OK: {what} after {time.monotonic() - t0:.1f} s | {self.show()}", flush=True)
                     return True
                 time.sleep(0.1)
+        except KeyboardInterrupt:
+            timer.cancel()
+            print(f"\nCtrl-C during {what}", flush=True)
+            self.abort()
+            raise
         except Exception as e:
             timer.cancel()
             if not fired.is_set():
@@ -146,7 +154,7 @@ def switch(bench, args):
             print(f"  {time.monotonic() - t0:5.1f} s  connection lost ({type(e).__name__}), connecting again",
                   flush=True)
             from module_ua import ModuleUa
-            bench.ua = ModuleUa(PORT, bench.spec.module, host=bench.host)
+            bench.ua = ModuleUa(bench.port, bench.spec.module, host=bench.host)
             continue
         if now != last:
             presses += last is True and now is False
@@ -217,6 +225,7 @@ def main():
     parser.add_argument("--target", default="pi")
     parser.add_argument("--host", help="default: the target's host in the spec")
     parser.add_argument("--user", help="SSH login; default: the target's user in the spec")
+    parser.add_argument("--port", type=int, default=PORT, help="the module's OPC UA port")
     parser.add_argument("--limit", type=float, help="home: seconds before the watchdog stops the axis "
                                                     "(default: the axis's whole travel at its speed, plus 2.5 s)")
     parser.add_argument("--to", type=float, default=10.0, help="move: the position in mm from the switch")
