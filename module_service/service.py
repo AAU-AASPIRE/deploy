@@ -46,7 +46,8 @@ PORTS = {"opcua": 4840, "management": 61499}
 STATES = {"Clearing": 1, "Stopped": 2, "Starting": 3, "Idle": 4, "Execute": 6, "Stopping": 7, "Aborting": 8,
           "Aborted": 9, "Resetting": 15}
 SKILL_STATES = {"Idle": 0, "Running": 1, "Stopping": 2, "Succeeded": 3, "Failed": 4, "Aborted": 5}
-TROUBLED = {"Stopped", "Stopping", "Aborting", "Aborted"}
+# A module stopped, or on its way there, is as it should be when the line is not running: only an abort is trouble.
+TROUBLED = {"Aborting", "Aborted"}
 HOT_C, FULL = 80.0, 0.9            # degraded above: the SoC's temperature, the share of the disk used
 CACHE_S = 1.0                      # /health answers from one look for this long
 

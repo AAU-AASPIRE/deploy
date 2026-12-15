@@ -104,6 +104,13 @@ def test_what_makes_a_module_degraded_or_down(pi, change, status, problem):
     assert found["status"] == status and problem in found["problems"]
 
 
+@pytest.mark.parametrize("state", ["Stopped", "Stopping", "Idle", "Execute"])
+def test_a_module_stopped_or_running_is_ok(pi, state):
+    pi["module"].update(state=state)
+    found = health(TestClient(service.app))
+    assert found["status"] == "ok" and found["problems"] == []
+
+
 def test_no_program_is_down(pi, tmp_path):
     (tmp_path / "forte.fboot").unlink()
     found = health(TestClient(service.app))
