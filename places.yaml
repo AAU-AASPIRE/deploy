@@ -16,3 +16,10 @@ ports:
   Port18: {side: west, flyway: 2}    # stoppering-module, .155
   Port17: {side: north, flyway: 0}   # stoppering-module-2, .153
   Port23: {side: north, flyway: 1}   # capping-module, .152
+# The robot modules stand where their robots are bolted, whatever switch port the research server that runs them
+# is on: each module's base is its robot's base (KUKA's $ROBROOT), the middle of its corner plate, with the table's
+# axes (the web UI's robots.ts; not measured yet). KUKA5 (the scrapping module) is not placed until it stands at
+# the table.
+fixed:
+  Loading:   {robot: KUKA1, pose: {x: -125.0, y: -125.0, yaw: 0.0}}   # bottom left corner, the infeed
+  Unloading: {robot: KUKA4, pose: {x: 845.0, y: -125.0, yaw: 0.0}}    # bottom right corner, the outfeed

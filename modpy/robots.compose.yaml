@@ -9,7 +9,9 @@
 # then on the server, in the folder with the repositories side by side:
 #   docker compose -f deploy/modpy/robots.compose.yaml up -d --build | logs -f | down
 # Started, it writes AAS_JOB 0 and AAS_START FALSE to each robot; a robot moves only when a skill is
-# started and its program (AaspireInfeed, AaspireOutfeed, AaspireScrap) runs in automatic.
+# started and its program (AaspireInfeed, AaspireOutfeed, AaspireScrap) runs in automatic. Each module's
+# own service, as a Pi's, is at :8000/modules/<Module> (health, position; register.py places them where
+# their robots stand, places.yaml's fixed), its positions kept in the volume robots-data.
 services:
   robots:
     build:
@@ -22,7 +24,12 @@ services:
     # server's address; the manifest at :8088, where the registration service fetches it.
     network_mode: host
     command: ["specs/loading.yaml", "specs/unloading.yaml", "specs/scrapping.yaml", "--port", "4840",
-              "--live", "Robot", "--announce", "--manifest", "/manifest/manifest.json"]
+              "--live", "Robot", "--announce", "--manifest", "/manifest/manifest.json",
+              "--service-port", "8000", "--data", "/data"]
     volumes:
       - ./manifest:/manifest:ro
+      - robots-data:/data
     stop_grace_period: 5s
+
+volumes:
+  robots-data:

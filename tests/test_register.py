@@ -77,6 +77,33 @@ def test_a_module_is_placed_once_and_not_again(monkeypatch):
     assert again[0]["written"] is False and len(modules.put) == 1
 
 
+def test_a_host_of_several_modules_has_a_service_for_each(monkeypatch):
+    """modpy on the research server answers with its modules, each at /modules/<Module>."""
+    answers = {"172.20.100.172": {"module": None, "modules": ["Loading", "Unloading"], "mac": None, "endpoints": []},
+               "172.20.100.155": {"module": "Stoppering", "mac": "2c:cf:67:28:24:b1", "endpoints": []}}
+    monkeypatch.setattr(register, "ask", lambda host, path="/", timeout=1.0: answers.get(host))
+    assert register.services(["172.20.100.172", "172.20.100.155", "172.20.100.9"]) == [
+        {"host": "172.20.100.172", "module": "Loading", "mac": None, "path": "/modules/Loading"},
+        {"host": "172.20.100.172", "module": "Unloading", "mac": None, "path": "/modules/Unloading"},
+        {"host": "172.20.100.155", "module": "Stoppering", "mac": "2c:cf:67:28:24:b1", "path": ""}]
+
+
+def test_a_robot_module_is_placed_where_its_robot_stands_whatever_its_port(monkeypatch):
+    table, by_port = register.places()
+    fixed = register.fixed_places()
+    assert fixed["Loading"] == {"robot": "KUKA1", "pose": {"x": -125.0, "y": -125.0, "yaw": 0.0}}
+    modules = Modules({})
+    monkeypatch.setattr(register, "ask", modules.ask)
+    monkeypatch.setattr(register.requests, "put", modules.put_position)
+    found = [{"host": "172.20.100.172", "module": "Loading", "mac": None, "path": "/modules/Loading"},
+             {"host": "172.20.100.172", "module": "Scrapping", "mac": None, "path": "/modules/Scrapping"}]
+    done = register.register(found, [], table, by_port, write=True, fixed=fixed)
+    assert [(m["place"], m["written"]) for m in done] == [("KUKA1", True), (None, False)]
+    url, put = modules.put[0]
+    assert url == "http://172.20.100.172:8000/modules/Loading/position"
+    assert put["robot"] == "KUKA1" and put["relative_to"] == ["PlanarTableAAS", "TableBase"]
+
+
 def test_a_dry_run_writes_nothing(monkeypatch):
     table, by_port = register.places()
     modules = Modules({})

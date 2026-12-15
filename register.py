@@ -13,6 +13,10 @@ each MAC is on, places.yaml the place each port is, and the place is written to 
 ``PUT /position``. A module whose port has no place is listed without one; a MAC the switch has not seen
 lately (an idle port ages out after about five minutes) has no port.
 
+A host that serves several modules (modpy's robot modules on the research server) answers ``GET /`` with
+``modules``, each module's service at ``/modules/<Module>/``. A robot module stands where its robot is
+bolted, whatever port the host is on: its place is fixed in places.yaml (``fixed``: the robot and its base).
+
 With ``--aas URL`` (the AAS environment, e.g. http://172.20.100.172:8081) the place is written to the module's
 AAS too: its ModuleBase coordinate (Variables/Measurements/Coordinates) where the port is, relative to the planar
 table's TableBase (modreg's frames.place), so the AAS's coordinates make one tree from the table to every
@@ -91,6 +95,13 @@ def places(path: Path = PLACES) -> tuple[dict, dict]:
                    for port, place in (found.get("ports") or {}).items()}
 
 
+def fixed_places(path: Path = PLACES) -> dict:
+    """The modules whose place does not follow a port (the robot modules): module -> robot and pose."""
+    found = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return {module: {"robot": place.get("robot"), "pose": {k: float(v) for k, v in place["pose"].items()}}
+            for module, place in (found.get("fixed") or {}).items()}
+
+
 def candidates(scan: str | None) -> list[str]:
     """The addresses to ask: the subnet's and the specs' Pis."""
     found = [str(a) for a in ipaddress.ip_network(scan).hosts()] if scan else []
@@ -114,11 +125,19 @@ def ask(host: str, path: str = "/", timeout: float = 1.0):
 
 
 def services(hosts: list[str]) -> list[dict]:
-    """Every host that answers as a module service, with its name and MAC."""
+    """Every module service, with its module's name, its host's MAC and its path on the host (a host that
+    serves several modules has one service per module, at /modules/<Module>)."""
     with ThreadPoolExecutor(64) as pool:
         answers = list(pool.map(ask, hosts))
-    return [{"host": h, "module": a.get("module"), "mac": a.get("mac")}
-            for h, a in zip(hosts, answers) if isinstance(a, dict) and "endpoints" in a]
+    found = []
+    for h, a in zip(hosts, answers):
+        if not (isinstance(a, dict) and "endpoints" in a):
+            continue
+        if a.get("module") is None and a.get("modules"):
+            found += [{"host": h, "module": name, "mac": a.get("mac"), "path": f"/modules/{name}"} for name in a["modules"]]
+        else:
+            found.append({"host": h, "module": a.get("module"), "mac": a.get("mac"), "path": ""})
+    return found
 
 
 def b64(text: str) -> str:
@@ -163,29 +182,37 @@ def module_aas(manifest) -> str | None:
 
 
 def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool,
-             aas: tuple[str, str] | None = None) -> list[dict]:
-    """Each module's port and place; its place written to it when it has none or another, and with ``aas``
-    (the AAS environment's URL, the table's AAS id) to its AAS's ModuleBase."""
+             aas: tuple[str, str] | None = None, fixed: dict | None = None) -> list[dict]:
+    """Each module's port and place (a port's, or its fixed one); its place written to it when it has none or
+    another, and with ``aas`` (the AAS environment's URL, the table's AAS id) to its AAS's ModuleBase."""
     port_of = {h["mac"]: h["port"] for h in hosts_on_switch}
     for m in found:
+        path = m.get("path", "")
         m["port"] = port_of.get(m["mac"])
-        place = by_port.get(m["port"])
-        m["place"] = f"{place['side']} {place['flyway']}" if place else None
         m["written"] = False
-        if place is None:
+        if (where := (fixed or {}).get(m["module"])) is not None:
+            m["place"] = where["robot"] or "fixed"
+            position = {"robot": where["robot"], "pose": where["pose"],
+                        "relative_to": [table["aas"], table["coordinate"]], "set_by": "register.py"}
+            keys = ("robot", "pose")
+        elif (place := by_port.get(m["port"])) is not None:
+            m["place"] = f"{place['side']} {place['flyway']}"
+            position = {"port": m["port"], "side": place["side"], "flyway": place["flyway"], "pose": place["pose"],
+                        "relative_to": [table["aas"], table["coordinate"]], "set_by": "register.py"}
+            keys = ("port", "side", "flyway", "pose")
+        else:
+            m["place"] = None
             continue
-        position = {"port": m["port"], "side": place["side"], "flyway": place["flyway"], "pose": place["pose"],
-                    "relative_to": [table["aas"], table["coordinate"]], "set_by": "register.py"}
-        m["pose"] = place["pose"]
-        now = ask(m["host"], "/position")
-        same = now is not None and all(now.get(k) == position[k] for k in ("port", "side", "flyway", "pose"))
+        m["pose"] = position["pose"]
+        now = ask(m["host"], f"{path}/position")
+        same = now is not None and all(now.get(k) == position[k] for k in keys)
         if write and not same:
-            requests.put(f"http://{m['host']}:{SERVICE_PORT}/position", json=position, timeout=3).raise_for_status()
+            requests.put(f"http://{m['host']}:{SERVICE_PORT}{path}/position", json=position, timeout=3).raise_for_status()
             m["written"] = True
         if write and aas:
-            shell = module_aas(ask(m["host"], "/aas", 5.0))
+            shell = module_aas(ask(m["host"], f"{path}/aas", 5.0))
             try:
-                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], place["pose"]) if shell else "no manifest"
+                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], position["pose"]) if shell else "no manifest"
             except (requests.RequestException, KeyError, TypeError) as error:
                 m["aas"] = f"failed: {error}"
     return found
@@ -193,7 +220,7 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
 
 def with_health(found: list[dict]) -> list[dict]:
     with ThreadPoolExecutor(16) as pool:
-        for m, h in zip(found, pool.map(lambda m: ask(m["host"], "/health", 5.0), found)):
+        for m, h in zip(found, pool.map(lambda m: ask(m["host"], f"{m.get('path', '')}/health", 5.0), found)):
             m["health"] = h["status"] if h else "no answer"
             m["problems"] = "; ".join(h["problems"]) if h else ""
             m["state"] = (h.get("module") or {}).get("state") if h else None
@@ -202,7 +229,8 @@ def with_health(found: list[dict]) -> list[dict]:
 
 def once(args, sw, table, by_port, aas=None) -> list[dict]:
     found = services(candidates(args.scan))
-    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, aas=aas)
+    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, aas=aas,
+                     fixed=fixed_places(Path(args.places)))
     return with_health(sorted(found, key=lambda m: m["host"]))
 
 
