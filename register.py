@@ -73,7 +73,7 @@ def footprint(table: dict) -> tuple[float, float]:
 
 def pose(table: dict, side: str, flyway: int) -> dict:
     """Where the base of a module on ``side`` at ``flyway`` is: the corner of its footprint nearest the
-    table's base (the least X and Y), with the table's axes, so its yaw is 0 (since 16 Dec 2026; before, its
+    table's base (the least X and Y), with the table's axes, so its yaw is 0 (since 15 Dec 2026; before, its
     outer right corner, turned with the module)."""
     at = front(table, side, flyway)
     f = float(table["flyway"])
