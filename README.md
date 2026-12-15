@@ -13,6 +13,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | Publish every AAS of the line (aas-model's instances, the example line, the modules on their Pis) | `publish.py` |
 | A module's Raspberry Pi: install FORTE and its container (forte-runtime's `pi/`), run the module, its log | `pi.py` |
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
+| At the robot: a robot module's status, Reset (the robot home), one skill at a time, Clear; Ctrl-C stops the module | `robotbench.py` |
 | Calibration: a module's processing point found with a shuttle, a robot's base from touches of a shuttle's mark, the robots' variables read (read-only) over the C3 Bridge; every value recorded in `calibration/*.csv` | `calibrate.py` |
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
 | The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
