@@ -79,10 +79,10 @@ def emulated(pi_forte, tmp_path, fbs: dict[str, str], values: dict[str, str], ev
 
 
 def duty_becomes(channel: Path, duty: int, what: str):
-    # Compared as numbers: the fake tree is plain files, so a shorter write leaves the old
-    # tail ("0" over "20000000" reads "00000000"); real sysfs parses each write.
+    # Compared by the written digits: the fake tree is plain files, so a shorter write leaves the old
+    # tail ("0" over "10000152" reads "00000152"); real sysfs parses each write.
     deadline = time.monotonic() + 3
-    while int((channel / "duty_cycle").read_text().strip() or -1) != duty:
+    while (channel / "duty_cycle").read_text().strip()[:len(str(duty))] != str(duty):
         assert time.monotonic() < deadline, f"{what}: duty_cycle {(channel / 'duty_cycle').read_text()}"
         time.sleep(0.1)
 
@@ -120,3 +120,53 @@ def test_io_blocks_reach_the_point_their_address_names(pi_forte, tmp_path):
         while read("Line.Line.STATUS") in ("", None) and time.monotonic() < deadline:
             time.sleep(0.5)
         assert read("Line.QO") == "FALSE"
+
+
+def word(text: str) -> int:
+    """A WORD as FORTE's management protocol reads it (25, WORD#25, 16#19 or WORD#16#19)."""
+    text = text.removeprefix("WORD#")
+    return int(text[3:], 16) if text.startswith("16#") else int(text)
+
+
+def test_a_run_stops_by_itself_after_its_step_budget_and_its_steps_are_counted(pi_forte, tmp_path):
+    """Pwm/budget limits a run to 25 periods of 20 ms: the duty cycle goes to 0 by itself after 0.5 s and
+    stays 0 while the same duty is written again every 100 ms; Pwm/steps counts them, and a run without a
+    budget, stopped by the program, adds its time over the period."""
+    fbs = {"Budget": "eclipse4diac::io::QW", "Duty": "eclipse4diac::io::QW", "Steps": "eclipse4diac::io::IW",
+           "Cycle": "iec61499::events::E_CYCLE"}
+    values = {"Budget.QI": "TRUE", "Budget.PARAMS": "'Pwm/budget'", "Duty.QI": "TRUE", "Duty.PARAMS": "'Pwm'",
+              "Steps.QI": "TRUE", "Steps.PARAMS": "'Pwm/steps'", "Cycle.DT": "T#100ms"}
+    events = [("Chip.INITO", "Budget.INIT"), ("Budget.INITO", "Duty.INIT"), ("Duty.INITO", "Steps.INIT"),
+              ("Steps.INITO", "Cycle.START"), ("Cycle.EO", "Budget.REQ"), ("Cycle.EO", "Duty.REQ"),
+              ("Cycle.EO", "Steps.REQ")]
+    with emulated(pi_forte, tmp_path, fbs, values, events) as (channel, client):
+        def steps() -> int:
+            return word(client.execute(res(op="read", source="Steps.IN")).read_value("Steps.IN"))
+
+        assert steps() == 0
+        client.execute(res(op="write", destination="Budget.OUT", value="WORD#25"))
+        time.sleep(0.3)                                    # the budget is written before the run begins
+        client.execute(res(op="write", destination="Duty.OUT", value="WORD#32768"))
+        duty_becomes(channel, 10000152, "the run begins")
+        began = time.monotonic()
+        duty_becomes(channel, 0, "the run stops after its budget")
+        assert 0.3 < time.monotonic() - began < 1.0
+        time.sleep(1.0)                                    # the same duty written ten times more
+        assert (channel / "duty_cycle").read_text().startswith("0")
+        time.sleep(0.2)
+        assert steps() == 25
+
+        client.execute(res(op="write", destination="Duty.OUT", value="WORD#0"))
+        client.execute(res(op="write", destination="Budget.OUT", value="WORD#0"))
+        time.sleep(0.3)
+        client.execute(res(op="write", destination="Duty.OUT", value="WORD#32768"))
+        duty_becomes(channel, 10000152, "a run without a budget")
+        began = time.monotonic()
+        time.sleep(1.0)
+        client.execute(res(op="write", destination="Duty.OUT", value="WORD#0"))
+        duty_becomes(channel, 0, "the program stops it")
+        took = time.monotonic() - began
+        time.sleep(0.3)
+        counted = steps() - 25
+        assert abs(counted - took / 0.02) < 10, (counted, took)       # within the 100 ms cycle of the writes
+        assert steps() == counted + 25                                # no more once stopped
