@@ -179,10 +179,11 @@ class Module:
         self.client = client
         self.name = manifest().get("module")
         if not self.name:                   # no manifest: the first object below /Objects that has a Module
+            # (FORTE also puts Aliases and Locations there, ahead of the module's own object)
             for child in await client.nodes.objects.get_children():
-                browse = (await child.read_browse_name()).Name
-                if browse != "Server":
-                    self.name = browse
+                names = {(await c.read_browse_name()).Name for c in await child.get_children()}
+                if "Module" in names:
+                    self.name = (await child.read_browse_name()).Name
                     break
 
     async def read(self) -> dict:

@@ -1,5 +1,6 @@
 """Offline tests of the module service (deploy/module_service/service.py): its manifest, its position and how
 it judges its health, with Docker, FORTE's OPC UA server and the Pi replaced by what they answer."""
+import asyncio
 from pathlib import Path
 import sys
 
@@ -120,3 +121,35 @@ def test_no_program_is_down(pi, tmp_path):
 def test_the_states_are_the_generated_programs():
     library = pytest.importorskip("modgen.library")
     assert service.STATES == library.STATES and service.SKILL_STATES == library.SKILL_STATES
+
+
+class Node:
+    """An OPC UA node as asyncua's client gives it: a browse name and children."""
+    def __init__(self, name, *children):
+        self.name, self.children = name, list(children)
+
+    async def read_browse_name(self):
+        return type("QualifiedName", (), {"Name": self.name})
+
+    async def get_children(self):
+        return self.children
+
+
+def test_without_a_manifest_the_module_is_the_object_with_a_module(pi, tmp_path, monkeypatch):
+    """FORTE puts Aliases and Locations below /Objects ahead of the program's own object (Filling, 15 Dec)."""
+    (tmp_path / "manifest.json").unlink()
+    objects = Node("Objects", Node("Server", Node("ServerStatus")), Node("Aliases", Node("Topics")), Node("Locations"),
+                   Node("Filling", Node("Occupation"), Node("Module", Node("State"))))
+
+    class Client:
+        def __init__(self, url, timeout):
+            self.nodes = type("Nodes", (), {"objects": objects})
+
+        async def connect(self):
+            pass
+
+    monkeypatch.setitem(sys.modules, "asyncua", type(sys)("asyncua"))
+    sys.modules["asyncua"].Client = Client
+    reader = service.Module("opc.tcp://127.0.0.1:4840")
+    asyncio.run(reader.connect())
+    assert reader.name == "Filling"
