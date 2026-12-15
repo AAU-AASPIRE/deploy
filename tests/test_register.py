@@ -2,7 +2,6 @@
 what is written to a module, with the modules' services and the switch replaced by what they answer."""
 from pathlib import Path
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -24,12 +23,12 @@ def test_a_place_is_where_the_module_meets_the_tables_edge(side, flyway, pose):
 
 
 @pytest.mark.parametrize("side, flyway, pose", [
-    ("south", 1, {"x": 240.0, "y": -240.0, "yaw": 0.0}),       # the footprint's least corner, the table's axes
-    ("west", 3, {"x": -240.0, "y": 720.0, "yaw": 0.0}),
-    ("north", 1, {"x": 240.0, "y": 960.0, "yaw": 0.0}),
-    ("east", 0, {"x": 720.0, "y": 0.0, "yaw": 0.0}),
+    ("south", 1, {"x": 480.0, "y": -240.0, "yaw": 90.0}),      # facing north: its back right corner, X north
+    ("west", 3, {"x": -240.0, "y": 720.0, "yaw": 0.0}),        # facing east: X east, Y north
+    ("north", 1, {"x": 240.0, "y": 1200.0, "yaw": -90.0}),     # facing south: X south, Y east
+    ("east", 0, {"x": 960.0, "y": 240.0, "yaw": 180.0}),       # facing west: X west, Y south
 ])
-def test_a_modules_base_is_its_footprints_corner_nearest_the_tables_base(side, flyway, pose):
+def test_a_modules_base_is_its_back_right_corner_x_towards_the_table(side, flyway, pose):
     assert register.pose(TABLE, side, flyway) == pose
 
 
@@ -126,39 +125,14 @@ def test_the_place_goes_into_the_modules_aas_relative_to_the_tables_base_once(mo
     server = Server(coordinate("ModuleBase"))
     monkeypatch.setattr(register.requests, "get", server.get)
     monkeypatch.setattr(register.requests, "put", server.put)
-    pose = {"x": -240.0, "y": 720.0, "yaw": 0.0}
-    assert register.place_in_aas("http://server:8081", SHELL, TABLE_ID, "TableBase", pose) == "written (1)"
+    pose = {"x": 0.0, "y": 1200.0, "yaw": -90.0}
+    assert register.place_in_aas("http://server:8081", SHELL, TABLE_ID, "TableBase", pose) == "written"
     values = {e["idShort"]: e.get("value") for e in server.elements["ModuleBase"]["value"]}
-    assert [float(values[n]) for n in ("X", "Y", "Yaw")] == [-240.0, 720.0, 0.0]
+    assert [float(values[n]) for n in ("X", "Y", "Yaw")] == [0.0, 1200.0, -90.0]
     assert [k["value"] for k in values["RelativeTo"]["keys"]] == [
         f"{TABLE_ID}/submodels/Variables", "Measurements", "Coordinates", "TableBase"]
     assert register.place_in_aas("http://server:8081", SHELL, TABLE_ID, "TableBase", pose) == "there"
     assert server.puts == ["ModuleBase"]
-
-
-def test_a_modules_points_are_turned_from_its_spec_for_the_side_it_is_on(monkeypatch):
-    """The press point 120 along the module's front and 300 towards the table (its spec, its own frame):
-    on the west side 300 east and 120 north of the base; plugged in on the north side, 120 east and 60
-    south of it. A point the server's AAS does not have is not written."""
-    frames = pytest.importorskip("modreg.frames")
-    variables = f"{SHELL}/submodels/Variables"
-    own = {"assetAdministrationShells": [{"idShort": "StopperingModuleAAS", "id": SHELL, "assetInformation": {}}],
-           "submodels": [{"idShort": "Variables", "id": variables, "submodelElements": [
-               {"idShort": "Measurements", "value": [{"idShort": "Coordinates", "value": [
-                   coordinate("ModuleBase"), coordinate("Press", 120.0, 300.0, 50.0), coordinate("Extra", 1.0)]}]}]}]}
-    for name in ("Press", "Extra"):
-        own = frames.place(own, name, (SHELL, "ModuleBase"), SimpleNamespace(
-            **{k: float(at["value"]) for k, at in zip(("x", "y", "z", "rx", "ry", "rz"), frames.coordinates(own)[name]["value"])}))
-    server = Server(coordinate("ModuleBase"), coordinate("Press", 120.0, 300.0, 50.0))
-    monkeypatch.setattr(register.requests, "get", server.get)
-    monkeypatch.setattr(register.requests, "put", server.put)
-    west = register.place_in_aas("http://server:8081", SHELL, TABLE_ID, "TableBase", {"x": -240.0, "y": 720.0, "yaw": 0.0},
-                                 own, register.YAW["west"], (240.0, 240.0))
-    press = lambda: [float(e["value"]) for e in server.elements["Press"]["value"][:3]]   # noqa: E731
-    assert west == "written (2)" and press() == [300.0, 120.0, 50.0] and "Extra" not in server.elements
-    register.place_in_aas("http://server:8081", SHELL, TABLE_ID, "TableBase", {"x": 0.0, "y": 960.0, "yaw": 0.0},
-                          own, register.YAW["north"], (240.0, 240.0))
-    assert press() == [120.0, -60.0, 50.0]
 
 
 def test_the_modules_aas_is_the_one_its_manifest_names():

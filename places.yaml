@@ -2,8 +2,8 @@
 # side of the table and a flyway along it, counted from the table's base corner (bottom left, x and y 0), in
 # the frame of the planar controller's layouts and the Configurator: west is x = 0, south y = 0, east
 # x = columns * flyway, north y = rows * flyway. The module's front meets the table's edge on the flyway's
-# middle; the pose is its base, the corner of its footprint nearest the table's base, with the table's axes
-# (yaw 0; ``module``: its footprint, one flyway each until the modules are measured).
+# middle; the pose is its base, its back right corner seen from the module towards the table, turned with it
+# so that X points towards the table (``module``: its footprint, one flyway each until the modules are measured).
 #
 # The four modules plugged in now stand around the top left corner, two on the west side and two on the north
 # side (the user, 15 Dec 2026: the example of 11 Dec had them mirrored, round the bottom left corner, where
