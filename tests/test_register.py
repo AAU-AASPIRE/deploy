@@ -91,7 +91,7 @@ def test_a_host_of_several_modules_has_a_service_for_each(monkeypatch):
 def test_a_robot_module_is_placed_where_its_robot_stands_whatever_its_port(monkeypatch):
     table, by_port = register.places()
     fixed = register.fixed_places()
-    assert fixed["Loading"] == {"robot": "KUKA1", "pose": {"x": -125.0, "y": -125.0, "yaw": 0.0}}
+    assert fixed["Loading"] == {"robot": "KUKA1", "pose": {"x": -125.0, "y": -125.0, "yaw": 90.0}}
     modules = Modules({})
     monkeypatch.setattr(register, "ask", modules.ask)
     monkeypatch.setattr(register.requests, "put", modules.put_position)
