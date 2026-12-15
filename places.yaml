@@ -4,11 +4,13 @@
 # x = columns * flyway, north y = rows * flyway. The pose is where the module meets the table's edge, on the
 # flyway's middle, its yaw as the Configurator's (south 0, east 90, north 180, west -90).
 #
-# An example (11 Dec 2026) until the user maps the ports in the lab: the four modules plugged in now, around
-# the bottom left corner, two on the west side and two on the south side.
+# The four modules plugged in now stand around the top left corner, two on the west side and two on the north
+# side (the user, 15 Dec 2026: the example of 11 Dec had them mirrored, round the bottom left corner, where
+# KUKA1, the infeed robot, stands; KUKA4, the outfeed robot, stands in the bottom right corner). They move
+# apart as the table gets more room.
 table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0}
 ports:
-  Port19: {side: west, flyway: 1}    # filling-module, 172.20.100.181
-  Port18: {side: west, flyway: 0}    # stoppering-module, .155
-  Port17: {side: south, flyway: 0}   # stoppering-module-2, .153
-  Port23: {side: south, flyway: 1}   # capping-module, .152
+  Port19: {side: west, flyway: 2}    # filling-module, 172.20.100.181
+  Port18: {side: west, flyway: 3}    # stoppering-module, .155
+  Port17: {side: north, flyway: 0}   # stoppering-module-2, .153
+  Port23: {side: north, flyway: 1}   # capping-module, .152
