@@ -55,7 +55,7 @@ def process_aas(t, c, up_plan, envs, r, fond=None) -> dict:
     process = attach({"assetAdministrationShells": [shell], "submodels": [], "conceptDescriptions": []},
                      policy(pid, t, c, "enhsp"))
     exported = export_policy(fond, solve_policy(fond), envs, r, process) if fond else export(c, up_plan, envs, r, process)
-    print("GRAPH", sorted(exported.graph.nodes), "FINDINGS", [f"{f.code} {f.path}" for f in exported.findings])
+    print("GRAPH", sorted(exported.graph.processes), "FINDINGS", [f"{f.code} {f.path}" for f in exported.findings])
     return exported.environment
 
 
