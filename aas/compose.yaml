@@ -327,6 +327,22 @@ services:
       aas-environment:
         condition: service_healthy
 
+  # The line's state and its commands (start, hold, unhold, stop, abort, reset) for the web UI, given to the
+  # agents as people's orders over the router (python -m aaspire_mas.gateway): with the profile agents.
+  # A process of its own beside the agents: it holds nothing of theirs and restarts on its own.
+  gateway:
+    image: lab-services:1.0
+    pull_policy: never            # built for skill-service
+    container_name: lab-gateway
+    profiles: [agents]
+    ports:
+      - "8096:8096"      # GET /line, POST /line/command, POST /line/orchestrator
+    command: ["python", "-m", "aaspire_mas.gateway", "--connect", "tcp/zenohd:7447", "--http", "8096"]
+    restart: unless-stopped
+    depends_on:
+      zenohd:
+        condition: service_started
+
 volumes:
   influxdb-data:
   influxdb-config:
