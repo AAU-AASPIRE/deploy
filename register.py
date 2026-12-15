@@ -16,8 +16,12 @@ lately (an idle port ages out after about five minutes) has no port.
 With ``--aas URL`` (the AAS environment, e.g. http://172.20.100.172:8081) the place is written to the module's
 AAS too: its ModuleBase coordinate (Variables/Measurements/Coordinates) where the port is, relative to the planar
 table's TableBase (modreg's frames.place), so the AAS's coordinates make one tree from the table to every
-module's points, as the agents and the web UI read them. The module's AAS is the one its manifest names
-(``GET /aas``), the table's the one with the idShort places.yaml gives.
+module's points, as the agents and the web UI read them. The base has the table's axes (no rotation), so the
+module's points are given in them too, for the side it stands on: they are turned from the module's spec (its
+own frame, modreg's frames.turn) and written beside the base, so a module plugged in on another side gets its
+points again. The spec is the one whose Pi is the module's address (aseptic-line's, through modgen; building
+it needs the aas-model modreg runs on). The module's AAS is the one its manifest names (``GET /aas``), the
+table's the one with the idShort places.yaml gives.
 
 Registering a module's whole AAS at the AAS server from its ``GET /aas`` (modreg's read, build, check, publish)
 is the next step, not done here yet.
@@ -44,6 +48,7 @@ import switch
 PLACES = Path(__file__).resolve().parent / "places.yaml"
 SERVICE_PORT = 8000
 SUBNET = "172.20.100.0/24"
+# How far a module on each side is turned from one on the south side (modreg's frames.FACING).
 YAW = {"south": 0.0, "east": 90.0, "north": 180.0, "west": -90.0}
 
 
@@ -59,17 +64,24 @@ def front(table: dict, side: str, flyway: int) -> dict:
     return {"x": x, "y": y, "yaw": YAW[side]}
 
 
-def pose(table: dict, side: str, flyway: int) -> dict:
-    """Where the base of a module on ``side`` at ``flyway`` is: its outer right corner, seen from the module
-    towards the table (since 15 Dec 2026; before, the middle of its front). In the module's frame, X to the
-    right and Y towards the table, the corner is (W/2, -D) from the front's middle; W and D the module's
-    footprint (places.yaml's ``module``, one flyway each by default)."""
-    at = front(table, side, flyway)
+def footprint(table: dict) -> tuple[float, float]:
+    """A module's width along its front and depth towards the table (places.yaml's ``module``; one flyway
+    each by default, until the modules are measured)."""
     size = table.get("module") or {}
-    u, v = float(size.get("width", table["flyway"])) / 2, -float(size.get("depth", table["flyway"]))
-    a = math.radians(at["yaw"])
-    return {"x": round(at["x"] + u * math.cos(a) - v * math.sin(a), 6) + 0.0,
-            "y": round(at["y"] + u * math.sin(a) + v * math.cos(a), 6) + 0.0, "yaw": at["yaw"]}
+    return float(size.get("width", table["flyway"])), float(size.get("depth", table["flyway"]))
+
+
+def pose(table: dict, side: str, flyway: int) -> dict:
+    """Where the base of a module on ``side`` at ``flyway`` is: the corner of its footprint nearest the
+    table's base (the least X and Y), with the table's axes, so its yaw is 0 (since 16 Dec 2026; before, its
+    outer right corner, turned with the module)."""
+    at = front(table, side, flyway)
+    f = float(table["flyway"])
+    w, d = footprint(table)
+    along = (flyway + 0.5) * f
+    x, y = {"west": (-d, along - w / 2), "east": (at["x"], along - w / 2),
+            "south": (along - w / 2, -d), "north": (along - w / 2, at["y"])}[side]
+    return {"x": x + 0.0, "y": y + 0.0, "yaw": 0.0}
 
 
 def places(path: Path = PLACES) -> tuple[dict, dict]:
@@ -122,14 +134,33 @@ def table_id(aas: str, table: dict) -> str | None:
     return found[0]["id"] if found else None
 
 
-def place_in_aas(aas: str, shell: str, table: str, coordinate: str, pose: dict) -> str:
+def own_frame(host: str) -> dict | None:
+    """The module's AAS as its spec describes it, its points in its own frame: the spec whose Pi is ``host``;
+    None if there is none or it cannot be built here."""
+    try:
+        from modgen import SPECS, load
+        from modreg import model, profile as profiles
+        for path in sorted(SPECS.glob("*.yaml")):
+            spec = load(path)
+            pi = spec.targets.get("pi")
+            if pi is not None and pi.host == host:
+                return model.build(profiles.describe_all(spec, "pi")[0])
+    except Exception:                                       # no specs, or another aas-model
+        return None
+    return None
+
+
+def place_in_aas(aas: str, shell: str, table: str, coordinate: str, pose: dict, own: dict | None = None,
+                 facing: float = 0.0, size: tuple[float, float] = (240.0, 240.0)) -> str:
     """The module's ModuleBase in its AAS (``shell``, on the server ``aas``) put at ``pose`` relative to
-    the table's (``table``) ``coordinate``; what was done: written, already there, or why not."""
-    from modreg.frames import coordinates, place          # aaspire-tools, beside this repository
+    the table's (``table``) ``coordinate``, and with ``own`` (its AAS from its spec) its points relative to
+    the base turned for a module turned by ``facing`` with the footprint ``size``; what was done: written,
+    already there, or why not."""
+    from modreg.frames import VALUES, coordinates, place, turn       # aaspire-tools, beside this repository
 
     variables = f"{shell}/submodels/Variables"
-    url = f"{aas}/submodels/{b64(variables)}/submodel-elements/Measurements.Coordinates.ModuleBase"
-    answer = requests.get(url, timeout=10)
+    url = f"{aas}/submodels/{b64(variables)}/submodel-elements/Measurements.Coordinates."
+    answer = requests.get(url + "ModuleBase", timeout=10)
     if answer.status_code == 404:
         return "no ModuleBase"
     answer.raise_for_status()
@@ -138,11 +169,33 @@ def place_in_aas(aas: str, shell: str, table: str, coordinate: str, pose: dict) 
            "submodels": [{"idShort": "Variables", "id": variables, "submodelElements": [
                {"idShort": "Measurements", "value": [{"idShort": "Coordinates", "value": [element]}]}]}]}
     where = SimpleNamespace(x=pose["x"], y=pose["y"], z=0.0, rx=0.0, ry=0.0, rz=pose["yaw"])
-    placed = coordinates(place(env, "ModuleBase", (table, coordinate), where))["ModuleBase"]
-    if json.dumps(placed, sort_keys=True) == json.dumps(element, sort_keys=True):
-        return "there"
-    requests.put(url, json=placed, timeout=10).raise_for_status()
-    return "written"
+    wanted = {"ModuleBase": coordinates(place(env, "ModuleBase", (table, coordinate), where))["ModuleBase"]}
+    if own is not None:
+        for name, turned in coordinates(turn(own, facing, *size)).items():
+            if name != "ModuleBase" and turned != coordinates(own)[name]:
+                wanted[name] = turned
+    written = 0
+    for name, target in wanted.items():
+        if name == "ModuleBase":
+            now = element
+        else:
+            answer = requests.get(url + name, timeout=10)
+            if answer.status_code == 404:
+                continue                                    # the server's AAS has no such point
+            answer.raise_for_status()
+            now = answer.json()
+            target = _with_values(now, target, VALUES)
+        if json.dumps(target, sort_keys=True) != json.dumps(now, sort_keys=True):
+            requests.put(url + name, json=target, timeout=10).raise_for_status()
+            written += 1
+    return f"written ({written})" if written else "there"
+
+
+def _with_values(element: dict, source: dict, names) -> dict:
+    """``element`` with the values ``names`` (X ... Yaw) of ``source``."""
+    values = {e["idShort"]: e.get("value") for e in source.get("value", []) if e.get("idShort") in names}
+    return {**element, "value": [{**e, "value": values[e["idShort"]]} if e.get("idShort") in values else e
+                                 for e in element.get("value", [])]}
 
 
 def module_aas(manifest) -> str | None:
@@ -174,7 +227,8 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
         if write and aas:
             shell = module_aas(ask(m["host"], "/aas", 5.0))
             try:
-                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], place["pose"]) if shell else "no manifest"
+                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], place["pose"], own_frame(m["host"]),
+                                        YAW[place["side"]], footprint(table)) if shell else "no manifest"
             except (requests.RequestException, KeyError, TypeError) as error:
                 m["aas"] = f"failed: {error}"
     return found
