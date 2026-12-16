@@ -29,7 +29,7 @@ def test_default_led_is_the_onboard_act_led():
 
 
 def test_the_bench_check_takes_each_modules_axis_from_its_spec():
-    for name, speed in [("filling", 12.5), ("stoppering", 20.0), ("capping", 12.5)]:
+    for name, speed in [("filling", 12.5), ("stoppering", 12.5), ("capping", 12.5)]:
         axis = Axis(load(SPECS / f"{name}.yaml"))
         assert (axis.name, axis.home, axis.speed) == ("LinearAxis", "AtHome", speed)
         assert axis.seconds(-25.0) == 25.0 / speed + 1.5        # a move's watchdog, either way
