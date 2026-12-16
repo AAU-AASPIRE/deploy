@@ -15,6 +15,8 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
 | Jogging a linear axis by mm or steps, its points noted and its steps per mm measured with a calliper (`calibration/axis-<Module>.csv`) | `jog.py` |
 | At the robot: a robot module's status, Reset (the robot home), one skill at a time, Clear; Ctrl-C stops the module | `robotbench.py` |
+| A robot's KRL programs over the C3 Bridge: its state and what it needs before its module can run it, our programs on it, a new program put and read back, a program read back (aaspire-internal robot-workflow.md) | `krl.py` |
+| The grippers by hand through their ESP32: one opened or closed, timed | `gripper.py` |
 | Calibration: a module's processing point found with a shuttle, a robot's base from touches of a shuttle's mark, the robots' variables read (read-only) over the C3 Bridge; every value recorded in `calibration/*.csv` | `calibrate.py` |
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
 | The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
