@@ -2,6 +2,7 @@
 
     python aas.py up          # write the secrets to aas/.env if there are none, start it all
     python aas.py up --agents # ... with the line's agents (the multi-agent orchestrator)
+    python aas.py up --orders # ... with the order manager (modorder; the web UI's Orders module), on bt-controller
     python aas.py up --stations          # ... with the simulated PackML stations (station-simulator, aas/stations.yaml)
     python aas.py up --stations --camera # ... and the inspection station, which needs a camera
     python aas.py status      # the containers, and what the DMP made of the AIMCs
@@ -15,7 +16,7 @@ InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, neve
 series, and execution, the controller's trace),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
-at http://localhost:8095/orders and XMPP on 5222.
+at http://localhost:8095/orders and XMPP on 5222, with --orders the order manager at http://localhost:8096.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
@@ -87,7 +88,8 @@ def up(args) -> None:
                        encoding="utf-8")
         print(f"Wrote new secrets to {ENV}")
     keep("LINEAGENTS_SECRET", agents_secret())
-    profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else [])]
+    profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
+                *(["--profile", "orders"] if args.orders else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
     bucket(TRACE_BUCKET)
 
@@ -125,8 +127,8 @@ def bucket(name: str, wait: float = 60.0) -> None:
 
 
 def down(args) -> None:
-    # The agents and the stations too, if they run.
-    compose("--profile", "agents", "--profile", "camera", "down", "--remove-orphans", stations=True)
+    # The agents, the order manager and the stations too, if they run.
+    compose("--profile", "agents", "--profile", "camera", "--profile", "orders", "down", "--remove-orphans", stations=True)
 
 
 def logs(args) -> None:
@@ -188,6 +190,8 @@ def main():
         sub.set_defaults(fn=fn)
         if name == "up":
             sub.add_argument("--agents", action="store_true", help="also start the line's agents (profile agents)")
+            sub.add_argument("--orders", action="store_true",
+                             help="also start the order manager (profile orders; bt-controller as slice/README.md says)")
             sub.add_argument("--stations", action="store_true",
                              help="also start the simulated PackML stations (station-simulator beside this repository)")
             sub.add_argument("--camera", action="store_true", help="also the inspection station, which needs a camera")
