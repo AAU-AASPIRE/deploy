@@ -327,7 +327,7 @@ services:
       aas-environment:
         condition: service_healthy
 
-  # The line's state and its commands (start, hold, unhold, stop, abort, reset) for the web UI, given to the
+  # The line's state, its unit mode and its commands (start, hold, unhold, stop, abort, reset, mode) for the web UI, given to the
   # agents as people's orders over the router (python -m aaspire_mas.gateway): with the profile agents.
   # A process of its own beside the agents: it holds nothing of theirs and restarts on its own.
   gateway:
