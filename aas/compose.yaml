@@ -109,6 +109,7 @@ services:
     container_name: lab-mosquitto
     ports:
       - "1883:1883"
+      - "9001:9001"     # MQTT over WebSockets, for the browser
     # The broker the PackML stations' AASs name (aas-model's BROKER, mqtt://mosquitto:1883).
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
