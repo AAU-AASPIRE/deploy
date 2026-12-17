@@ -312,7 +312,10 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"     # modules simulated on this computer
     command: ["python", "-m", "aaspire_mas", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
-              "--connect", "tcp/zenohd:7447", "--router", "--mongo", "mongodb://mongo:27017", "--http", "8095"]
+              "--connect", "tcp/zenohd:7447", "--router", "--mongo", "mongodb://mongo:27017", "--http", "8095",
+              "--stock", "/config/stock.yaml"]
+    volumes:
+      - ./stock.yaml:/config/stock.yaml:ro     # what each module uses up or fills (its counts in the web UI)
     environment:
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
@@ -336,7 +339,7 @@ services:
     container_name: lab-gateway
     profiles: [agents]
     ports:
-      - "8096:8096"      # GET /line, POST /line/command, POST /line/orchestrator
+      - "8096:8096"      # GET /line, POST /line/command, POST /line/orchestrator, POST /line/stock
     command: ["python", "-m", "aaspire_mas.gateway", "--connect", "tcp/zenohd:7447", "--http", "8096"]
     restart: unless-stopped
     depends_on:
