@@ -314,7 +314,7 @@ services:
         condition: service_healthy
 
   # The order manager (aaspire-tools modorder, plan D56): the web UI's Orders module places an order, the manager keeps
-  # it in its Order AAS here, plans the order's Process AAS (pddl-planner, PR2) and runs it on bt-controller; how each
+  # it in its Order AAS here, plans the order's Process AAS (pddl-planner, ENHSP) and runs it on bt-controller; how each
   # unit ended it reads from the state store. Only with the profile orders (python deploy/aas.py up --orders).
   # bt-controller is not part of this stack yet: started as slice/README.md says (bt-controller-slice, on this
   # network), or set BT_CONTROLLER_URL.
