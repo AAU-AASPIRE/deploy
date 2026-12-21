@@ -67,7 +67,7 @@ def main(argv=None) -> int:
         print("== aas-model's lab instances")
         send(server, P.aas_model_instances(), args.lookup)
         print("== aas-model's examples, without its filling module")
-        send(server, {k: v for k, v in P.examples().items() if not k.startswith("Filling")}, args.lookup)
+        send(server, {k: v for k, v in P.examples().items() if not k.startswith("Filling") or k.endswith("Type")}, args.lookup)
     print("== the generated filling module")
     send(server, common.generated(args.filling), args.lookup)
     print(len(server.listing("shells")), "shells")
