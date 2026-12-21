@@ -14,7 +14,8 @@ line, and the modules on their Pis.
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
    so the DMP calls the modules that run; the inspection module, planned only, for the PC.
 3. modules: the modules on their Pis that are not on the example line yet (the second stoppering module),
-   each with its components.
+   each with its components, placed on the lab's table where places.yaml has its switch port (as register.py
+   places it from its Pi), so the agents and the Live view know where it works before its Pi registers.
 
 ``--only pi-modules`` publishes every module that has a Pi (each spec with a ``pi`` target), each with its
 components, described for its Pi, and nothing else: no line, products or planar table.
@@ -48,8 +49,9 @@ from modgen import SPECS, load                                  # noqa: E402
 from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
-# Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target.
-BESIDE_THE_LINE = [SPECS / "stoppering-2.yaml"]
+# Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target, each
+# with the switch port its Pi is on (its place in places.yaml).
+BESIDE_THE_LINE = {SPECS / "stoppering-2.yaml": "Port17"}
 
 
 def aas_model_instances() -> dict[str, dict]:
@@ -67,10 +69,19 @@ def aas_model_instances() -> dict[str, dict]:
 
 def modules_beside_the_line() -> dict[str, dict]:
     """The modules not on the example line, each with its components, for their Pis, by idShort."""
+    from types import SimpleNamespace
+    import example_line
+    from modreg.frames import coordinates, place
+    from register import places
+    _, ports = places()
     found = {}
-    for path in BESIDE_THE_LINE:
+    for path, port in BESIDE_THE_LINE.items():
         spec = load(path)
+        pose = ports[port]["pose"]
+        where = SimpleNamespace(x=pose["x"], y=pose["y"], z=0.0, rx=0.0, ry=0.0, rz=pose["yaw"])
         for env in (model.build(p) for p in profiles.describe_all(spec, "pi", spec_path=path.relative_to(LINE).as_posix())):
+            if "ModuleBase" in coordinates(env):          # the module (not its components): on the table
+                env = place(env, "ModuleBase", example_line.table_base(), where)
             found[env["assetAdministrationShells"][0]["idShort"]] = env
     return found
 
