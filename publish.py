@@ -76,13 +76,23 @@ def modules_beside_the_line() -> dict[str, dict]:
     return found
 
 
+def derived(env: dict) -> str | None:
+    """The id of the Type AAS ``env``'s shell is derived from."""
+    keys = (env["assetAdministrationShells"][0].get("derivedFrom") or {}).get("keys") or [{}]
+    return keys[0].get("value")
+
+
 def examples() -> dict[str, dict]:
-    """aas-model's example AASs and the Type AASs, each file an AAS environment, by idShort (the types first)."""
-    found = {}
-    for path in [*sorted((EXAMPLES / "types").glob("*.json")), *sorted(EXAMPLES.glob("*.json"))]:
-        env = json.loads(path.read_text(encoding="utf-8"))
-        found[env["assetAdministrationShells"][0]["idShort"]] = env
-    return found
+    """aas-model's example AASs and the Type AASs an AAS is derived from (an example or one of aas-model's lab
+    instances), each file an AAS environment, by idShort (the types first). The types above them (Resource, Module,
+    System, ...) stay in aas-model: every tool reads the type tree from aas_model.types, none from the server."""
+    def load(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+    found = {env["assetAdministrationShells"][0]["idShort"]: env for env in map(load, sorted(EXAMPLES.glob("*.json")))}
+    used = {derived(env) for env in [*found.values(), *aas_model_instances().values()]}
+    types = {env["assetAdministrationShells"][0]["idShort"]: env for env in map(load, sorted((EXAMPLES / "types").glob("*.json")))
+             if env["assetAdministrationShells"][0]["id"] in used}
+    return {**types, **found}
 
 
 def send(server: AasServer, envs: dict[str, dict]) -> None:
