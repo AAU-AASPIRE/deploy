@@ -242,13 +242,11 @@ services:
       # The TimeSeries plugin: the LinkedSegments' query API on InfluxDB, the token added by the proxy.
       INFLUXDB_PROXY_ORIGIN: http://influxdb:8086
       INFLUXDB_PROXY_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
-      # Where the browser reaches the stack: this computer, or the server (PUBLIC_HOST in .env, lab_server.py).
-      AAS_REGISTRY_PATH: http://${PUBLIC_HOST:-localhost}:8082/shell-descriptors
-      SUBMODEL_REGISTRY_PATH: http://${PUBLIC_HOST:-localhost}:8083/submodel-descriptors
-      AAS_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/shells
-      SUBMODEL_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/submodels
-      CD_REPO_PATH: http://${PUBLIC_HOST:-localhost}:8081/concept-descriptions
-      AAS_DISCOVERY_PATH: http://${PUBLIC_HOST:-localhost}:8084/lookup/shells
+    # Where the browser reaches a stack: the profiles Local (this computer, selected first), Lab (the server) and
+    # Default (the web UI's example), switched in its settings; server.yaml mounts the server's copy (Lab first).
+    # No AAS_REPO_PATH and the like: they would override the profiles.
+    volumes:
+      - ./basyx-infra.yml:/basyx-infra.yml:ro
     depends_on:
       - aas-environment
 

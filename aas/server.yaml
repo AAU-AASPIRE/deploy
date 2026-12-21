@@ -9,7 +9,9 @@ services:
   aas-environment: {restart: unless-stopped}
   influxdb: {restart: unless-stopped}
   dmp: {restart: unless-stopped}
-  aas-web-ui: {restart: unless-stopped}
+  aas-web-ui:
+    restart: unless-stopped
+    volumes: ["./basyx-infra.server.yml:/basyx-infra.yml:ro"]     # the profiles, Lab selected first
   skill-service: {restart: unless-stopped}
   zenohd: {restart: unless-stopped}
   zenoh-ws: {restart: unless-stopped}
