@@ -6,8 +6,8 @@ line, and the modules on their Pis.
     python publish.py --url http://<server>:8081     # the lab's server: only with the user's go
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
-   ``RESOURCE_FACTORIES``): the stations of the industrial line (loading, dispensing, stoppering,
-   capping, inspection, unloading), the planar table and its shuttles, the filling line, the orchestrator and the planner.
+   ``RESOURCE_FACTORIES``): the modules of the industrial line (loading, stoppering, capping,
+   inspection, unloading; the filling module is aas-model's example, ``--only examples``), the planar table and its shuttles, the filling line, the orchestrator and the planner.
 2. line: the example line (``cell/examples/example_line.py``): the line, the planar table and its
    shuttles as the controller describes them, the modules and their components, the products and
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
@@ -15,9 +15,9 @@ line, and the modules on their Pis.
 3. modules: the modules on their Pis that are not on the example line yet (the second filling module),
    each with its components.
 
-The ids of 1 and 2 differ (``planarTableAAS`` is aas-model's table, ``PlanarTableAAS`` the
-controller's), so both are on the server side by side. BaSyx keeps them in MongoDB: a restart of
-the stack keeps them.
+One asset has one AAS, named after it (21 Dec): 1 and 2 describe the same table, shuttles and modules
+(``PlanarTable``, ``PlanarShuttle1``, ``StopperingModule``, ...) under the same ids, so the part published
+last replaces the other's description. BaSyx keeps them in MongoDB: a restart of the stack keeps them.
 """
 from __future__ import annotations
 

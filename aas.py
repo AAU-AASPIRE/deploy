@@ -6,8 +6,8 @@
     python aas.py up --stations          # ... with the simulated PackML stations (station-simulator, aas/stations.yaml)
     python aas.py up --stations --camera # ... and the inspection station, which needs a camera
     python aas.py status      # the containers, and what the DMP made of the AIMCs
-    python aas.py status FillingModuleAAS    # ... and why each of its mappings that does not run does not
-    python aas.py rows FillingModuleAAS      # the latest row of each of a module's time series
+    python aas.py status FillingModule    # ... and why each of its mappings that does not run does not
+    python aas.py rows FillingModule      # the latest row of each of a module's time series
     python aas.py logs dmp
     python aas.py down        # stop it (InfluxDB keeps its data in a volume)
 
@@ -201,7 +201,7 @@ def main():
             sub.add_argument("service", nargs="?")
             sub.add_argument("--lines", type=int, default=100)
         if name == "rows":
-            sub.add_argument("asset", help="the AAS idShort the series are tagged with, e.g. FillingModuleAAS")
+            sub.add_argument("asset", help="the AAS idShort the series are tagged with, e.g. FillingModule")
             sub.add_argument("--since", default="1h", help="how far back, a Flux duration (default 1h)")
     args = parser.parse_args()
     args.fn(args)

@@ -36,10 +36,10 @@ STORE = os.environ.get("STATE_STORE_URL", "http://localhost:7878")
 WEB_UI = os.environ.get("WEB_UI_URL", f"http://localhost:{os.environ.get('WEB_UI_PORT', '3000')}")
 BASE = "https://smartproductionlab.aau.dk"
 LAB = f"{BASE}/semantics/"
-STATION = f"{BASE}/aas/LoadingStationAAS"
+STATION = f"{BASE}/aas/LoadingModule"
 # The line's resources aas-model describes and the simulated stations run.
 PUBLISHED = ("stopperingStation", "cappingStation", "dispensingStation", "loadingStation", "unloadingStation",
-             "planarTable", "planarShuttle1", "planarShuttle2", "planarShuttle3", "aauFillingLine")
+             "PlanarTable", "PlanarShuttle1", "PlanarShuttle2", "PlanarShuttle3", "AAUFillingLine")
 
 
 @pytest.fixture(scope="session", autouse=True)

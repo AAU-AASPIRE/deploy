@@ -18,7 +18,7 @@ AAS_LOOKUP = "http://localhost:8084"
 STATE_STORE = "http://localhost:7878"
 CONTROLLER = "http://localhost:8090"
 SEM = "https://smartproductionlab.aau.dk/semantics/"
-PROCESS = "https://smartproductionlab.aau.dk/aas/Vial2mLProcessAAS"
+PROCESS = "https://smartproductionlab.aau.dk/aas/Vial2mLProcess"
 
 
 def idshort(env: dict) -> str:

@@ -1,7 +1,7 @@
 """Plan the slice for one vial from the live state store and publish the Process AAS the controller runs:
 the example line's AASs (the generated filling module in place of the example's, the planar table,
 shuttle 1 and the unloading station), the store's snapshot with the unit held by shuttle 1, ENHSP's plan, pddl-planner's tree
-(`tree.py`) and its Policy Blob in Vial2mLProcessAAS, and beside it the plan as the process graph (`export.py`: the
+(`tree.py`) and its Policy Blob in Vial2mLProcess, and beside it the plan as the process graph (`export.py`: the
 ProcessStructure and Bindings, occupying and releasing as leaves). The controller runs the Policy until phase 15 step 7 has it run the
 graph.
 
@@ -75,8 +75,8 @@ def main(argv=None) -> int:
     merged = {k: [x for e in envs for x in e.get(k, [])]
               for k in ("assetAdministrationShells", "submodels", "conceptDescriptions")}
     r = read(merged)
-    product = next(e for e in envs if common.idshort(e) == "Vial2mLAAS")
-    shuttle = next(e for e in envs if common.idshort(e) == "planarTableShuttle1AAS")["assetAdministrationShells"][0]["id"]
+    product = next(e for e in envs if common.idshort(e) == "Vial2mL")
+    shuttle = next(e for e in envs if common.idshort(e) == "PlanarShuttle1")["assetAdministrationShells"][0]["id"]
     init = snapshot(http_select(f"{args.store}/query"), envs)
     print("SNAPSHOT", init)
     # The unit is admitted on shuttle 1 (D35); nothing in the store says so before admission.
@@ -100,7 +100,7 @@ def main(argv=None) -> int:
     import publish as P
     from modreg.service import AasServer
     fond = compile_problem(r, envs, product, init, formalism=FOND) if args.fond else None
-    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcessAAS": process_aas(t, c, up_plan, envs, r, fond)})
+    P.send(AasServer(args.url, timeout=30), {"Vial2mLProcess": process_aas(t, c, up_plan, envs, r, fond)})
     return 0
 
 
