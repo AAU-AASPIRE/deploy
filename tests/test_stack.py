@@ -38,7 +38,7 @@ BASE = "https://smartproductionlab.aau.dk"
 LAB = f"{BASE}/semantics/"
 STATION = f"{BASE}/aas/LoadingModule"
 # The line's resources aas-model describes and the simulated stations run.
-PUBLISHED = ("stopperingStation", "cappingStation", "dispensingStation", "loadingStation", "unloadingStation",
+PUBLISHED = ("stopperingStation", "cappingStation", "loadingStation", "unloadingStation",
              "PlanarTable", "PlanarShuttle1", "PlanarShuttle2", "PlanarShuttle3", "AAUFillingLine")
 
 
