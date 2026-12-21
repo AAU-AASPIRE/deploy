@@ -43,7 +43,7 @@ def line(filling: Path) -> list[dict]:
     unloading station and its nests (where a unit leaves the line, so a shuttle it occupied can be released, D57)."""
     gen = common.generated(filling)
     envs = [gen.get(p.stem) or json.loads(p.read_text(encoding="utf-8")) for p in sorted(common.EXAMPLES.glob("*.json"))
-            if "OpenTime" not in p.name and "Stoppering" not in p.name]
+            if "Stoppering" not in p.name]
     return envs + [built(a) for a in (planar_table(), planar_shuttle_1(), unloading_station(), good_nest(), reject_nest())]
 
 

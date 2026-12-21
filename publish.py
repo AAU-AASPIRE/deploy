@@ -44,8 +44,8 @@ from modgen import SPECS, load                                  # noqa: E402
 from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
-# aas-model's example AASs (examples/aas: the filling module and its components, the vial and its batch, the open-time
-# example of the execution model's draft 2), as they are exported there, and the Type AASs they are derived from
+# aas-model's example AASs (examples/aas: the filling module and its components, the vial, its batch, order and
+# filling slice), as they are exported there, and the Type AASs they are derived from
 # (examples/aas/types, D39), published beside them.
 EXAMPLES = Path(__file__).resolve().parents[1] / "aas-model" / "examples" / "aas"
 
