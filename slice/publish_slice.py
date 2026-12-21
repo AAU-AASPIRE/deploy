@@ -46,7 +46,10 @@ def seed(server: AasServer, store: str) -> None:
     from modorder.planning import line_environments, merged
     from modplan.execution import read
     from modplan.execution.seed import seed_updates
-    updates = seed_updates(read(merged(line_environments(server))), writer="publish_slice")
+    envs = line_environments(server)
+    types = {shell["id"] for env in envs for shell in env.get("assetAdministrationShells", [])
+             if (shell.get("assetInformation") or {}).get("assetKind") == "Type"}
+    updates = seed_updates(read(merged(envs)), writer="publish_slice", skip=types)
     for update in updates:
         urllib.request.urlopen(urllib.request.Request(f"{store}/update",
                                                       data=urllib.parse.urlencode({"update": update}).encode()),
