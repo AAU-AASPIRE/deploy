@@ -20,6 +20,7 @@ from pathlib import Path
 
 import common
 from aas_model.id_injector import inject_ids
+from aas_model.resource_instances.nests import good_nest, reject_nest
 from aas_model.resource_instances.systems.planar_table import planar_table
 from aas_model.resource_instances.stations.unloading_station import unloading_station
 from aas_model.resource_instances.transport.planar_shuttle import planar_shuttle_1
@@ -38,12 +39,12 @@ def built(aas):
 
 
 def line(filling: Path) -> list[dict]:
-    """The slice's AAS environments: aas-model's examples with the generated module, the table, shuttle 1 and the
-    unloading station (where a unit leaves the line, so a shuttle it occupied can be released)."""
+    """The slice's AAS environments: aas-model's examples with the generated module, the table, shuttle 1, the
+    unloading station and its nests (where a unit leaves the line, so a shuttle it occupied can be released, D57)."""
     gen = common.generated(filling)
     envs = [gen.get(p.stem) or json.loads(p.read_text(encoding="utf-8")) for p in sorted(common.EXAMPLES.glob("*.json"))
             if "OpenTime" not in p.name and "Stoppering" not in p.name]
-    return envs + [built(planar_table()), built(planar_shuttle_1()), built(unloading_station())]
+    return envs + [built(a) for a in (planar_table(), planar_shuttle_1(), unloading_station(), good_nest(), reject_nest())]
 
 
 def process_aas(t, c, up_plan, envs, r, fond=None) -> dict:
