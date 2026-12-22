@@ -327,7 +327,11 @@ services:
     profiles: [orders]
     command: ["serve", "--basyx", "http://aas-environment:8081",
               "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}",
-              "--store", "http://state-store:7878", "--port", "8096"]
+              "--store", "http://state-store:7878", "--port", "8096", "--learn"]
+    environment:                # --learn: after each order, modlearn fits the line's durations from the trace (D65)
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ap2030
+      INFLUX_TOKEN: ${INFLUX_TOKEN:-}
     ports:
       - "8096:8096"
     restart: unless-stopped
