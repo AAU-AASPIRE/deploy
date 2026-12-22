@@ -9,6 +9,10 @@ for the registration (deploy/register.py) and the dashboard (aaspire-internal pl
     GET /health      ok, degraded or down, the problems, and its parts: the containers, the 4diac
                      program, the module, the Pi
 
+It announces itself by mDNS (DNS-SD): the service ``_aaspire-module._tcp`` named after the Pi, port 8000, TXT
+``module`` and ``mac``, so the registration on the lab server finds it as soon as it is up (register.py; it scans
+the subnet as well, for a module whose announcement does not reach it). ``ANNOUNCE=0`` turns it off.
+
 It runs in a container beside FORTE's (its own compose project in ~/module-service, pi.py service), on the
 host's network, port 8000, plain HTTP (the lab network is closed). The module is read over OPC UA from
 FORTE on the same Pi, its overall state only: the module's State, whether it is occupied, each axis
@@ -16,7 +20,7 @@ homed, each skill's state; not its tags. The containers come from Docker's socke
 program from FORTE's boot file, the Pi from /proc and /sys.
 
 Settings (environment): OPCUA (opc.tcp://127.0.0.1:4840), MANIFEST (/manifest/manifest.json), BOOT
-(/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock).
+(/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock), ANNOUNCE (1).
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import time
 
 from fastapi import FastAPI, HTTPException
@@ -40,7 +45,9 @@ MANIFEST = Path(os.environ.get("MANIFEST", "/manifest/manifest.json"))
 BOOT = Path(os.environ.get("BOOT", "/boot/forte.fboot"))
 DATA = Path(os.environ.get("DATA", "/data"))
 DOCKER = os.environ.get("DOCKER", "/var/run/docker.sock")
+ANNOUNCE = os.environ.get("ANNOUNCE", "1") != "0"
 PORTS = {"opcua": 4840, "management": 61499}
+SERVICE_TYPE = "_aaspire-module._tcp.local."
 
 # The module's and the skills' states as the generated programs number them (aaspire-tools modgen/library.py).
 STATES = {"Clearing": 1, "Stopped": 2, "Starting": 3, "Idle": 4, "Execute": 6, "Stopping": 7, "Aborting": 8,
@@ -51,9 +58,46 @@ TROUBLED = {"Aborting", "Aborted"}
 HOT_C, FULL = 80.0, 0.9            # degraded above: the SoC's temperature, the share of the disk used
 CACHE_S = 1.0                      # /health answers from one look for this long
 
+def address() -> str | None:
+    """The Pi's address on the lab network: the one it would reach the network from (no packet is sent)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("172.20.100.1", 9))
+            return probe.getsockname()[0]
+        except OSError:
+            return None
+
+
+def announcement():
+    """The module's DNS-SD announcement (zeroconf's ServiceInfo): the service on port 8000, named after the Pi."""
+    from zeroconf.asyncio import AsyncServiceInfo
+    host = socket.gethostname().split(".")[0]
+    at = address()
+    if at is None:
+        return None
+    return AsyncServiceInfo(SERVICE_TYPE, f"{host}.{SERVICE_TYPE}", port=8000, server=f"{host}.local.",
+                            parsed_addresses=[at],
+                            properties={"module": manifest().get("module") or "", "mac": mac() or "", "path": "/"})
+
+
 @asynccontextmanager
 async def lifespan(app):
+    announced = None
+    if ANNOUNCE:
+        try:                                   # the service works without it: register.py scans as well
+            from zeroconf import IPVersion
+            from zeroconf.asyncio import AsyncZeroconf
+            info = announcement()
+            if info is not None:
+                announced = (AsyncZeroconf(ip_version=IPVersion.V4Only), info)
+                await announced[0].async_register_service(info)
+        except Exception as error:             # noqa: BLE001 (no zeroconf, no network yet: say so, go on)
+            print(f"no mDNS announcement: {error}", flush=True)
+            announced = None
     yield
+    if announced is not None:
+        await announced[0].async_unregister_service(announced[1])     # the goodbye: registration hears it
+        await announced[0].async_close()
     await MODULE.close()
 
 

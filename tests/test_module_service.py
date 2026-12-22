@@ -153,3 +153,16 @@ def test_without_a_manifest_the_module_is_the_object_with_a_module(pi, tmp_path,
     reader = service.Module("opc.tcp://127.0.0.1:4840")
     asyncio.run(reader.connect())
     assert reader.name == "Filling"
+
+
+def test_it_announces_itself_by_mdns_for_the_registration(pi, monkeypatch):
+    pytest.importorskip("zeroconf")
+    monkeypatch.setattr(service, "address", lambda: "172.20.100.155")
+    monkeypatch.setattr(service, "mac", lambda: "2c:cf:67:28:24:b1")
+    monkeypatch.setattr(service.socket, "gethostname", lambda: "stoppering-pi")
+    info = service.announcement()
+    assert info.type == "_aaspire-module._tcp.local." and info.name == "stoppering-pi._aaspire-module._tcp.local."
+    assert info.port == 8000 and info.parsed_addresses() == ["172.20.100.155"]
+    assert info.decoded_properties == {"module": "Stoppering", "mac": "2c:cf:67:28:24:b1", "path": "/"}
+    monkeypatch.setattr(service, "address", lambda: None)
+    assert service.announcement() is None                   # no network yet: no announcement
