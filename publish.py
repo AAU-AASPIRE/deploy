@@ -14,8 +14,9 @@ line, and the modules on their Pis.
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
    so the DMP calls the modules that run; the inspection module, planned only, for the PC.
 3. modules: the modules on their Pis that are not on the example line yet (the second stoppering module),
-   each with its components, placed on the lab's table where places.yaml has its switch port (as register.py
-   places it from its Pi), so the agents and the Live view know where it works before its Pi registers.
+   each with its components, placed on the lab's table where the example line keeps it (north of flyway 0, as
+   planar-controller's lab-places has it), so the agents and the Live view know where it works; on the lab
+   register.py moves it to the place of the port it is plugged into.
 
 ``--only pi-modules`` publishes every module that has a Pi (each spec with a ``pi`` target), each with its
 components, described for its Pi, and nothing else: no line, products or planar table.
@@ -50,8 +51,8 @@ from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
 # Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target, each
-# with the switch port its Pi is on (its place in places.yaml).
-BESIDE_THE_LINE = {SPECS / "stoppering-2.yaml": "Port17"}
+# with its place round the table (side, flyway from the base corner).
+BESIDE_THE_LINE = {SPECS / "stoppering-2.yaml": ("north", 0)}
 
 
 def aas_model_instances() -> dict[str, dict]:
@@ -72,12 +73,12 @@ def modules_beside_the_line() -> dict[str, dict]:
     from types import SimpleNamespace
     import example_line
     from modreg.frames import coordinates, place
-    from register import places
-    _, ports = places()
+    from register import places, pose as pose_at
+    table, _ = places()
     found = {}
-    for path, port in BESIDE_THE_LINE.items():
+    for path, (side, flyway) in BESIDE_THE_LINE.items():
         spec = load(path)
-        pose = ports[port]["pose"]
+        pose = pose_at(table, side, flyway)
         where = SimpleNamespace(x=pose["x"], y=pose["y"], z=0.0, rx=0.0, ry=0.0, rz=pose["yaw"])
         for env in (model.build(p) for p in profiles.describe_all(spec, "pi", spec_path=path.relative_to(LINE).as_posix())):
             if "ModuleBase" in coordinates(env):          # the module (not its components): on the table
