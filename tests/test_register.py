@@ -183,3 +183,44 @@ def test_a_switch_that_does_not_answer_leaves_the_last_ports(monkeypatch):
     assert register.switch_hosts(sw) == [{"mac": "m", "port": "Port20"}]
     assert register.switch_hosts(sw) == [{"mac": "m", "port": "Port20"}]
     assert register.switch_hosts(type("Away", (), {"hosts": lambda self: (_ for _ in ()).throw(OSError())})()) == []
+
+
+def test_an_address_the_switch_forgets_for_a_moment_keeps_its_port():
+    class Switch:
+        answers = [[{"mac": "a", "port": "Port19"}, {"mac": "b", "port": "Port20"}], [], [{"mac": "a", "port": "Port22"}]]
+
+        def hosts(self):
+            return self.answers.pop(0)
+    sw = Switch()
+    ports = lambda: {h["mac"]: h["port"] for h in register.switch_hosts(sw)}      # noqa: E731
+    assert ports() == {"a": "Port19", "b": "Port20"}
+    assert ports() == {"a": "Port19", "b": "Port20"}
+    assert ports()["a"] == "Port22"                                               # moved: its new port
+
+
+def test_a_module_that_goes_down_before_its_place_is_written_does_not_end_the_pass(monkeypatch):
+    table, by_port = register.places()
+    monkeypatch.setattr(register, "ask", lambda *a, **k: None)
+
+    def refused(*args, **kwargs):
+        raise register.requests.ConnectionError("refused")
+    monkeypatch.setattr(register.requests, "put", refused)
+    found = [{"host": "172.20.100.155", "module": "Stoppering", "mac": "m"}]
+    done = register.register(found, [{"mac": "m", "port": "Port20"}], table, by_port, write=True)
+    assert done[0]["place"] == "west 1" and done[0]["written"] is False
+
+
+def test_a_watch_goes_on_after_a_pass_that_failed(monkeypatch):
+    passes = []
+
+    def once(*args):
+        passes.append(1)
+        if len(passes) == 1:
+            raise RuntimeError("the AAS server is away")
+        if len(passes) == 3:
+            raise KeyboardInterrupt
+        return []
+    monkeypatch.setattr(register, "once", once)
+    with pytest.raises(KeyboardInterrupt):
+        register.main(["--watch", "0.01", "--no-mdns"])
+    assert len(passes) == 3

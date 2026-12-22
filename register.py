@@ -213,8 +213,11 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
         now = ask(m["host"], f"{path}/position")
         same = now is not None and all(now.get(k) == position[k] for k in keys)
         if write and not same:
-            requests.put(f"http://{m['host']}:{SERVICE_PORT}{path}/position", json=position, timeout=3).raise_for_status()
-            m["written"] = True
+            try:
+                requests.put(f"http://{m['host']}:{SERVICE_PORT}{path}/position", json=position, timeout=3).raise_for_status()
+                m["written"] = True
+            except requests.RequestException as error:      # it went down since it answered: the next pass tells
+                print(f"{m['module']}: its place was not written ({type(error).__name__})", file=sys.stderr, flush=True)
     return found
 
 
@@ -228,12 +231,15 @@ def with_health(found: list[dict]) -> list[dict]:
 
 
 def switch_hosts(sw) -> list[dict]:
-    """The switch's host table; the last one it gave when it does not answer now (a watch goes on)."""
+    """The switch's host table, with the last port of every address it no longer lists: it forgets some for a few
+    seconds when a link goes down, and may not answer at all. A module moved elsewhere is listed at its new port;
+    one that went away does not answer, whatever port it had."""
+    known = sw.__dict__.setdefault("known_hosts", {})
     try:
-        sw.last_hosts = sw.hosts()
+        known.update({h["mac"]: h for h in sw.hosts()})
     except (requests.RequestException, OSError, ValueError) as error:
         print(f"the switch did not answer ({type(error).__name__}): its last host table is used", file=sys.stderr, flush=True)
-    return getattr(sw, "last_hosts", [])
+    return list(known.values())
 
 
 def once(args, sw, table, by_port, reconciler=None, announced=()) -> list[dict]:
@@ -323,7 +329,14 @@ def main(argv=None):
     shown = None
     try:
         while True:
-            found = once(args, sw, table, by_port, reconciler, announced)
+            try:
+                found = once(args, sw, table, by_port, reconciler, announced)
+            except (requests.RequestException, RuntimeError, OSError) as error:
+                if not args.watch:
+                    raise
+                print(f"this pass failed, the next one goes on: {error}", file=sys.stderr, flush=True)
+                time.sleep(args.watch)
+                continue
             text = json.dumps(found, indent=2) if args.json else switch.table(found, keys)
             if text != shown or not args.changes:          # --changes: a table only when it changed
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n{text}" if args.changes else text, flush=True)
