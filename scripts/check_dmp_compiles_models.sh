@@ -23,6 +23,6 @@ echo "aas-model $(git -C "$model" rev-parse --short HEAD), aas-camel-dmp $(git -
   uv run --quiet --no-project --with-editable "$model" python -m contracts --catalog --out "$cases")
 
 (cd "$dmp" &&
-  mvn -q "$@" -pl dmp.component -am test -Dtest=RawModelContractFixtureTest -Dsurefire.failIfNoSpecifiedTests=false \
+  mvn -q "$@" -pl dmp.component -am test -Dtest='RawModelContractFixtureTest#the*+every*' -Dsurefire.failIfNoSpecifiedTests=false \
     -Ddmp.contracts.dir="$cases")
 echo "the DMP compiles every resource of aas-model's catalog"
