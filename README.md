@@ -21,7 +21,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
 | The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
 | A module's own service on its Pi: its AAS profiles, its position, its health (containers, program, module state, the Pi), HTTP on port 8000 | `module_service/`, `pi.py service` |
-| The registration from the switch: each module's service, its port and so its place around the table (`places.yaml`), written to the module and its AAS; a robot module's place is fixed, where its robot stands (`places.yaml` `fixed`) | `register.py` |
+| The registration from the switch: each module's service (found by its mDNS announcement or a scan), its port and so its place around the table (`places.yaml`), written to the module and its AAS; a robot module's place is fixed, where its robot stands (`places.yaml` `fixed`). With `--aas` it keeps the modules' AASs in step, keyed by their assets: published from their manifests, marked connected or disconnected, removed only after a week away; on the lab server it runs as the stack's `registration` container (`aas/server.yaml`) | `register.py`, `reconcile.py` |
 | The modules run in Python (modpy) on a Pi | `modpy/compose.yaml` |
 | The robot modules (Loading, Unloading, Scrapping) on the research server: one modpy for the three KUKAs over the C3 Bridge, OPC UA on 4840, their module service on 172.20.100.172:8000 (`/modules/<Module>/`) | `modpy/robots.compose.yaml` |
 
@@ -32,7 +32,7 @@ python -m pytest tests/test_stack.py --stack --stations              # the stack
 python publish.py                                                    # every AAS, created or replaced
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
-python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service
+python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service (its image built here)
 python register.py --watch 5                                         # place the modules by their switch ports
 docker compose -f deploy/modpy/robots.compose.yaml up -d --build    # on the server, in ~/aaspire: the robot modules
 ```

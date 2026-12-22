@@ -15,3 +15,26 @@ services:
   skill-service: {restart: unless-stopped}
   zenohd: {restart: unless-stopped}
   zenoh-ws: {restart: unless-stopped}
+
+  # The registration (register.py, reconcile.py), on the server only: the modules round the planar table found by
+  # their services' mDNS announcements and a scan of the lab's subnet, their places from the switch ports they are
+  # plugged into (places.yaml), and their AASs kept in step on the AAS environment: published from their
+  # manifests, placed, marked connected or disconnected. On the host's network for mDNS; this repository mounted
+  # (a deploy pulls it), the registration's ledger in its volume.
+  registration:
+    image: lab-services:1.0
+    pull_policy: never            # built for skill-service
+    container_name: lab-registration
+    network_mode: host
+    command: ["python", "/deploy/register.py", "--watch", "5", "--changes", "--aas", "http://localhost:8081",
+              "--state", "/data/registration.json"]
+    volumes:
+      - ..:/deploy:ro
+      - registration:/data
+    restart: unless-stopped
+    depends_on:
+      aas-environment:
+        condition: service_healthy
+
+volumes:
+  registration:
