@@ -37,11 +37,12 @@ def test_a_flyway_past_the_side_is_refused():
         register.pose(TABLE, "south", 3)          # three columns: flyways 0 to 2
 
 
-def test_the_four_modules_stand_round_the_top_left_corner():
+def test_the_six_places_wired_round_the_table():
     table, by_port = register.places()
     assert {p: (v["side"], v["flyway"]) for p, v in by_port.items()} == {
-        "Port19": ("west", 1), "Port18": ("west", 2), "Port17": ("north", 0), "Port23": ("north", 1)}
-    assert by_port["Port18"]["pose"] == {"x": -240.0, "y": 480.0, "yaw": 0.0}
+        "Port20": ("west", 1), "Port22": ("west", 2), "Port24": ("north", 0), "Port27": ("north", 1),
+        "Port23": ("east", 1), "Port19": ("east", 2)}
+    assert by_port["Port22"]["pose"] == {"x": -240.0, "y": 480.0, "yaw": 0.0}
 
 
 class Modules:
@@ -63,13 +64,13 @@ def test_a_module_is_placed_once_and_not_again(monkeypatch):
     modules = Modules({})
     monkeypatch.setattr(register, "ask", modules.ask)
     monkeypatch.setattr(register.requests, "put", modules.put_position)
-    on_switch = [{"mac": "2c:cf:67:28:24:b1", "port": "Port18"}, {"mac": "aa:bb:cc:dd:ee:ff", "port": "Port5"}]
+    on_switch = [{"mac": "2c:cf:67:28:24:b1", "port": "Port22"}, {"mac": "aa:bb:cc:dd:ee:ff", "port": "Port5"}]
     found = [{"host": "172.20.100.155", "module": "Stoppering", "mac": "2c:cf:67:28:24:b1"},
              {"host": "172.20.100.9", "module": "Other", "mac": "aa:bb:cc:dd:ee:ff"},
              {"host": "172.20.100.10", "module": "Unseen", "mac": "11:22:33:44:55:66"}]
     done = register.register(found, on_switch, table, by_port, write=True)
     assert [(m["port"], m["place"], m["written"]) for m in done] == [
-        ("Port18", "west 2", True), ("Port5", None, False), (None, None, False)]
+        ("Port22", "west 2", True), ("Port5", None, False), (None, None, False)]
     url, put = modules.put[0]
     assert url == "http://172.20.100.155:8000/position" and put["relative_to"] == ["PlanarTableAAS", "TableBase"]
     modules.positions["172.20.100.155"] = put             # the module keeps it
@@ -110,7 +111,7 @@ def test_a_dry_run_writes_nothing(monkeypatch):
     monkeypatch.setattr(register, "ask", modules.ask)
     monkeypatch.setattr(register.requests, "put", modules.put_position)
     found = [{"host": "172.20.100.155", "module": "Stoppering", "mac": "2c:cf:67:28:24:b1"}]
-    register.register(found, [{"mac": "2c:cf:67:28:24:b1", "port": "Port18"}], table, by_port, write=False)
+    register.register(found, [{"mac": "2c:cf:67:28:24:b1", "port": "Port22"}], table, by_port, write=False)
     assert modules.put == []
 
 

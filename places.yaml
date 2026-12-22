@@ -5,17 +5,18 @@
 # middle; the pose is its base, its back right corner seen from the module towards the table, turned with it
 # so that X points towards the table (``module``: its footprint, one flyway each until the modules are measured).
 #
-# The four modules plugged in now stand around the top left corner, two on the west side and two on the north
-# side (the user, 15 Dec 2026: the example of 11 Dec had them mirrored, round the bottom left corner, where
-# KUKA1, the infeed robot, stands; KUKA4, the outfeed robot, stands in the bottom right corner). They move
-# apart as the table gets more room: filling and stoppering one flyway down (the user, 15 Dec 2026), so
-# that the stoppering module and the second one north of flyway 0 do not work over the same flyway.
+# The six places wired now (the user's map, 22 Dec 2026; the others wait for cables and power, January), named as
+# the web UI names them: W2, W3 on the west side, N1, N2 on the north side, E2, E3 on the east side (W1 and E1 at
+# the bottom, N1 on the left). Four modules for six places: they are moved round the table and register again where
+# they are plugged in (the BCO demo). Which module is on which port is the switch's (register.py), not written here.
 table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0, module: {width: 240.0, depth: 240.0}}
 ports:
-  Port19: {side: west, flyway: 1}    # filling-module, 172.20.100.181
-  Port18: {side: west, flyway: 2}    # stoppering-module, .155
-  Port17: {side: north, flyway: 0}   # stoppering-module-2, .153
-  Port23: {side: north, flyway: 1}   # capping-module, .152
+  Port20: {side: west, flyway: 1}    # W2
+  Port22: {side: west, flyway: 2}    # W3
+  Port24: {side: north, flyway: 0}   # N1
+  Port27: {side: north, flyway: 1}   # N2
+  Port23: {side: east, flyway: 1}    # E2
+  Port19: {side: east, flyway: 2}    # E3
 # The robot modules stand where their robots are bolted, whatever switch port the research server that runs them
 # is on: each module's base is its robot's base (KUKA's $ROBROOT), the middle of its corner plate, turned 90° from the
 # table's axes: the plates stand square to the table's slots, X towards the table (the web UI's robots.ts; not
