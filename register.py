@@ -5,10 +5,12 @@ place around the planar table, written to the module (aaspire-internal plan-modu
     python register.py --watch 5          # every 5 s, writing a module's place when it is new or moved
     python register.py --json             # the same as JSON, for a program
     python register.py --dry-run          # write nothing to the modules
+    python register.py --watch 5 --aas http://172.20.100.172:8081 --state registration.json
+                                          # ... and keep the modules' AASs in step (reconcile.py)
 
 The modules are found by their services (module_service/, port 8000, ``pi.py service``): every address of the
-lab's subnet (``--scan``, default 172.20.100.0/24) and every Pi of the line's specs is asked for ``GET /``,
-which answers with the module's name and its Pi's MAC. The switch's host table (switch.py) gives the port
+lab's subnet (``--scan``, default 172.20.100.0/24), every Pi of the line's specs and every module service that
+announces itself by mDNS (``_aaspire-module._tcp``, the module service does) is asked for ``GET /``, which answers with the module's name and its Pi's MAC. The switch's host table (switch.py) gives the port
 each MAC is on, places.yaml the place each port is, and the place is written to the module with
 ``PUT /position``. A module whose port has no place is listed without one; a MAC the switch has not seen
 lately (an idle port ages out after about five minutes) has no port.
@@ -24,8 +26,12 @@ module's points, as the agents and the web UI read them. The base turns with the
 translations from it, so a module plugged in elsewhere needs only its base written. The module's AAS is the
 one its manifest names (``GET /aas``), the table's the one with the idShort places.yaml gives.
 
-Registering a module's whole AAS at the AAS server from its ``GET /aas`` (modreg's read, build, check, publish)
-is the next step, not done here yet.
+With ``--aas`` the modules' AASs are kept in step with what is plugged in too (reconcile.py): each module known
+by its asset, its AASs published from its manifest (``GET /aas``) when the server lacks them or the manifest
+changed, a stale AAS of the same asset removed, its Registration (Variables) marked connected with its port and
+place, or disconnected when its service has not answered for ``--grace`` seconds. Its AASs stay when it is
+disconnected; they are removed after ``--forget`` days disconnected, or with ``--remove``. What registration
+knows is kept in ``--state`` (a JSON file).
 """
 from __future__ import annotations
 
@@ -182,9 +188,9 @@ def module_aas(manifest) -> str | None:
 
 
 def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool,
-             aas: tuple[str, str] | None = None, fixed: dict | None = None) -> list[dict]:
-    """Each module's port and place (a port's, or its fixed one); its place written to it when it has none or
-    another, and with ``aas`` (the AAS environment's URL, the table's AAS id) to its AAS's ModuleBase."""
+             fixed: dict | None = None) -> list[dict]:
+    """Each module's port and place (a port's, or its fixed one), and its place written to it when it has none
+    or another (to its AAS: reconcile.py)."""
     port_of = {h["mac"]: h["port"] for h in hosts_on_switch}
     for m in found:
         path = m.get("path", "")
@@ -209,12 +215,6 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
         if write and not same:
             requests.put(f"http://{m['host']}:{SERVICE_PORT}{path}/position", json=position, timeout=3).raise_for_status()
             m["written"] = True
-        if write and aas:
-            shell = module_aas(ask(m["host"], f"{path}/aas", 5.0))
-            try:
-                m["aas"] = place_in_aas(aas[0], shell, aas[1], table["coordinate"], position["pose"]) if shell else "no manifest"
-            except (requests.RequestException, KeyError, TypeError) as error:
-                m["aas"] = f"failed: {error}"
     return found
 
 
@@ -227,11 +227,49 @@ def with_health(found: list[dict]) -> list[dict]:
     return found
 
 
-def once(args, sw, table, by_port, aas=None) -> list[dict]:
-    found = services(candidates(args.scan))
-    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, aas=aas,
-                     fixed=fixed_places(Path(args.places)))
-    return with_health(sorted(found, key=lambda m: m["host"]))
+def once(args, sw, table, by_port, reconciler=None, announced=()) -> list[dict]:
+    hosts = candidates(args.scan)
+    hosts += [h for h in announced if h not in hosts]
+    found = sorted(services(hosts), key=lambda m: (m["host"], m.get("path", "")))
+    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, fixed=fixed_places(Path(args.places)))
+    if reconciler is not None:
+        with ThreadPoolExecutor(16) as pool:
+            manifests = dict(enumerate(pool.map(lambda m: ask(m["host"], f"{m.get('path', '')}/aas", 5.0), found)))
+        for event in reconciler.run(found, manifests, time.time()):
+            print(f"{event['module']}: {', '.join(event['done'])}", flush=True)
+    return with_health(found)
+
+
+class Announced:
+    """The hosts whose module services announce themselves by mDNS (``_aaspire-module._tcp``), as they come and
+    go; nothing without zeroconf."""
+    TYPE = "_aaspire-module._tcp.local."
+
+    def __init__(self):
+        self.hosts: dict[str, str] = {}
+        try:
+            from zeroconf import ServiceBrowser, Zeroconf
+        except ImportError:
+            self.zeroconf = None
+            return
+        self.zeroconf = Zeroconf()
+        self.browser = ServiceBrowser(self.zeroconf, self.TYPE, handlers=[self.changed])
+
+    def changed(self, zeroconf, service_type, name, state_change):
+        from zeroconf import ServiceStateChange
+        if state_change is ServiceStateChange.Removed:
+            self.hosts.pop(name, None)
+            return
+        info = zeroconf.get_service_info(service_type, name, timeout=3000)
+        if info and info.parsed_addresses():
+            self.hosts[name] = info.parsed_addresses()[0]
+
+    def __iter__(self):
+        return iter(list(self.hosts.values()))
+
+    def close(self):
+        if self.zeroconf is not None:
+            self.zeroconf.close()
 
 
 def main(argv=None):
@@ -243,24 +281,46 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="write nothing to the modules")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--aas", default=os.environ.get("AAS_URL"), metavar="URL",
-                        help="also put each module's ModuleBase in its AAS on this AAS environment")
+                        help="also keep the modules' AASs on this AAS environment in step (reconcile.py)")
+    parser.add_argument("--state", default=os.environ.get("REGISTRATION_STATE"), metavar="FILE",
+                        help="what registration knows, kept across restarts (with --aas)")
+    parser.add_argument("--grace", type=float, default=30.0, metavar="SECONDS",
+                        help="a module not answering this long is disconnected")
+    parser.add_argument("--forget", type=float, default=7.0, metavar="DAYS",
+                        help="a module disconnected this long has its AASs removed (0: never)")
+    parser.add_argument("--remove", nargs="+", metavar="AAS",
+                        help="remove these AASs (id or idShort) with their submodels from --aas, and stop")
+    parser.add_argument("--no-mdns", action="store_true", help="do not listen for the modules' announcements")
     args = parser.parse_args(argv)
     table, by_port = places(Path(args.places))
-    aas = None
+    reconciler = None
     if args.aas:
+        from modreg.service import AasServer
+        from reconcile import Ledger, Reconciler
         found = table_id(args.aas, table)
-        if found is None:
+        if found is None and not args.remove:
             sys.exit(f"{args.aas} has no AAS {table['aas']}: the modules' bases need the table's to be relative to")
-        aas = (args.aas, found)
+        reconciler = Reconciler(AasServer(args.aas, timeout=30), Ledger(args.state), (args.aas, found),
+                                table["coordinate"], args.grace, args.forget * 86400.0 if args.forget else None)
+        if args.remove:
+            print("\n".join(reconciler.remove(args.remove)))
+            return 0
+        if args.dry_run:
+            reconciler = None                       # writes nothing
     sw = switch.Switch(args.switch, os.environ.get("SWOS_USER", "admin"), os.environ.get("SWOS_PASSWORD", ""))
-    keys = ["module", "host", "port", "place", "written", *(["aas"] if aas else []), "health", "state", "problems"]
-    while True:
-        found = once(args, sw, table, by_port, aas)
-        print(json.dumps(found, indent=2) if args.json else switch.table(found, keys), flush=True)
-        if not args.watch:
-            return
-        time.sleep(args.watch)
-        print()
+    keys = ["module", "host", "port", "place", "written", *(["aas"] if reconciler else []), "health", "state", "problems"]
+    announced = () if args.no_mdns else Announced()
+    try:
+        while True:
+            found = once(args, sw, table, by_port, reconciler, announced)
+            print(json.dumps(found, indent=2) if args.json else switch.table(found, keys), flush=True)
+            if not args.watch:
+                return 0
+            time.sleep(args.watch)
+            print()
+    finally:
+        if announced:
+            announced.close()
 
 
 if __name__ == "__main__":
