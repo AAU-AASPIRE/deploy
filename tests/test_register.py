@@ -168,3 +168,18 @@ def test_the_modules_aas_is_the_one_its_manifest_names():
                                                  {"aas_type": "Module", "id": "https://x/aas/CappingModuleAAS"}]}
     assert register.module_aas(manifest) == "https://x/aas/CappingModuleAAS"
     assert register.module_aas(None) is None
+
+
+def test_a_switch_that_does_not_answer_leaves_the_last_ports(monkeypatch):
+    class Switch:
+        answers = [[{"mac": "m", "port": "Port20"}], register.requests.ConnectTimeout("no")]
+
+        def hosts(self):
+            answer = self.answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+    sw = Switch()
+    assert register.switch_hosts(sw) == [{"mac": "m", "port": "Port20"}]
+    assert register.switch_hosts(sw) == [{"mac": "m", "port": "Port20"}]
+    assert register.switch_hosts(type("Away", (), {"hosts": lambda self: (_ for _ in ()).throw(OSError())})()) == []

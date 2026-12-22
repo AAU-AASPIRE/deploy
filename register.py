@@ -227,11 +227,20 @@ def with_health(found: list[dict]) -> list[dict]:
     return found
 
 
+def switch_hosts(sw) -> list[dict]:
+    """The switch's host table; the last one it gave when it does not answer now (a watch goes on)."""
+    try:
+        sw.last_hosts = sw.hosts()
+    except (requests.RequestException, OSError, ValueError) as error:
+        print(f"the switch did not answer ({type(error).__name__}): its last host table is used", file=sys.stderr, flush=True)
+    return getattr(sw, "last_hosts", [])
+
+
 def once(args, sw, table, by_port, reconciler=None, announced=()) -> list[dict]:
     hosts = candidates(args.scan)
     hosts += [h for h in announced if h not in hosts]
     found = sorted(services(hosts), key=lambda m: (m["host"], m.get("path", "")))
-    found = register(found, sw.hosts(), table, by_port, write=not args.dry_run, fixed=fixed_places(Path(args.places)))
+    found = register(found, switch_hosts(sw), table, by_port, write=not args.dry_run, fixed=fixed_places(Path(args.places)))
     if reconciler is not None:
         with ThreadPoolExecutor(16) as pool:
             manifests = dict(enumerate(pool.map(lambda m: ask(m["host"], f"{m.get('path', '')}/aas", 5.0), found)))
@@ -290,6 +299,7 @@ def main(argv=None):
                         help="a module disconnected this long has its AASs removed (0: never)")
     parser.add_argument("--remove", nargs="+", metavar="AAS",
                         help="remove these AASs (id or idShort) with their submodels from --aas, and stop")
+    parser.add_argument("--changes", action="store_true", help="with --watch: show the table only when it changed")
     parser.add_argument("--no-mdns", action="store_true", help="do not listen for the modules' announcements")
     args = parser.parse_args(argv)
     table, by_port = places(Path(args.places))
@@ -310,14 +320,19 @@ def main(argv=None):
     sw = switch.Switch(args.switch, os.environ.get("SWOS_USER", "admin"), os.environ.get("SWOS_PASSWORD", ""))
     keys = ["module", "host", "port", "place", "written", *(["aas"] if reconciler else []), "health", "state", "problems"]
     announced = () if args.no_mdns else Announced()
+    shown = None
     try:
         while True:
             found = once(args, sw, table, by_port, reconciler, announced)
-            print(json.dumps(found, indent=2) if args.json else switch.table(found, keys), flush=True)
+            text = json.dumps(found, indent=2) if args.json else switch.table(found, keys)
+            if text != shown or not args.changes:          # --changes: a table only when it changed
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\n{text}" if args.changes else text, flush=True)
+                shown = text
             if not args.watch:
                 return 0
             time.sleep(args.watch)
-            print()
+            if not args.changes:
+                print()
     finally:
         if announced:
             announced.close()
