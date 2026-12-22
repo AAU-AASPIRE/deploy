@@ -1,5 +1,6 @@
 *
 !aaspire-tools/modgen
 !aaspire-tools/modpy
+!aaspire-tools/modlearn
 !aseptic-line/cell/modules/python
 **/__pycache__

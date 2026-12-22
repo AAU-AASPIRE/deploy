@@ -11,6 +11,7 @@
 !aaspire-tools/modsync
 !aaspire-tools/modlink
 !aaspire-tools/modpy
+!aaspire-tools/modlearn
 !aaspire-tools/pyproject.toml
 !aaspire-tools/README.md
 !pddl-planner/pddl_planner
