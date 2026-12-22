@@ -88,6 +88,7 @@ class Reconciler:
                  grace: float = GRACE_S, forget: float | None = FORGET_S):
         self.server, self.ledger, self.table, self.coordinate = server, ledger, table, coordinate
         self.grace, self.forget = grace, forget
+        self.built: dict[str, list[dict]] = {}     # a manifest's AASs by its digest: building them takes seconds
 
     # ---- one pass ------------------------------------------------------------------------------------
 
@@ -125,11 +126,19 @@ class Reconciler:
         self.ledger.save()
         return events
 
-    def connected(self, m: dict, manifest: dict, by_asset: dict, held: set, now: float) -> dict:
+    def aass(self, manifest: dict) -> list[dict]:
+        """The AASs the manifest describes, built once for as long as it stays the same."""
         from modreg import model
+
+        said = digest(manifest)
+        if said not in self.built:
+            self.built[said] = [model.build(p) for p in manifest["profiles"]]
+        return self.built[said]
+
+    def connected(self, m: dict, manifest: dict, by_asset: dict, held: set, now: float) -> dict:
         from modreg.service import mapped_last
 
-        envs = [model.build(p) for p in manifest["profiles"]]
+        envs = self.aass(manifest)
         shells = [env["assetAdministrationShells"][0] for env in envs]
         module = module_aas(manifest) or shells[0]["id"]
         mine = next((s for s in shells if s["id"] == module), shells[0])

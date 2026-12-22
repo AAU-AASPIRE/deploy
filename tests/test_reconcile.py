@@ -195,3 +195,14 @@ def test_an_aas_named_is_removed_with_its_submodels(line, manifest):
     assert "Nothing: not on the server" in done
     assert "https://smartproductionlab.aau.dk/aas/StopperingArmAAS" not in server.held["shells"]
     assert len(server.held["submodels"]) < sm
+
+
+def test_a_watch_builds_a_manifests_aass_once(line, manifest, monkeypatch):
+    from modreg import model
+    server, made, _ = line
+    built, build = [], model.build
+    monkeypatch.setattr(model, "build", lambda p: built.append(p) or build(p))
+    watch = made()
+    for now in (1000.0, 1005.0, 1010.0):
+        watch.run([plugged()], {0: manifest}, now=now)
+    assert len(built) == len(manifest["profiles"]) and len(server.published) == 3
