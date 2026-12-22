@@ -14,7 +14,7 @@ ports:
   Port20: {side: west, flyway: 1}    # W2
   Port22: {side: west, flyway: 2}    # W3
   Port24: {side: north, flyway: 0}   # N1
-  Port27: {side: north, flyway: 1}   # N2
+  Port21: {side: north, flyway: 1}   # N2
   Port23: {side: east, flyway: 1}    # E2
   Port19: {side: east, flyway: 2}    # E3
 # The robot modules stand where their robots are bolted, whatever switch port the research server that runs them

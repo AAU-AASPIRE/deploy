@@ -40,7 +40,7 @@ def test_a_flyway_past_the_side_is_refused():
 def test_the_six_places_wired_round_the_table():
     table, by_port = register.places()
     assert {p: (v["side"], v["flyway"]) for p, v in by_port.items()} == {
-        "Port20": ("west", 1), "Port22": ("west", 2), "Port24": ("north", 0), "Port27": ("north", 1),
+        "Port20": ("west", 1), "Port22": ("west", 2), "Port24": ("north", 0), "Port21": ("north", 1),
         "Port23": ("east", 1), "Port19": ("east", 2)}
     assert by_port["Port22"]["pose"] == {"x": -240.0, "y": 480.0, "yaw": 0.0}
 

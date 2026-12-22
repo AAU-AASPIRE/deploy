@@ -166,7 +166,7 @@ def test_a_module_back_is_connected_again_as_the_same_module(line, manifest):
     server, made, _ = line
     made().run([plugged()], {0: manifest}, now=1000.0)
     made().run([], {}, now=1100.0)
-    events = made().run([plugged("Port27", "north 1")], {0: manifest}, now=1200.0)
+    events = made().run([plugged("Port21", "north 1")], {0: manifest}, now=1200.0)
     assert events[0]["done"] == ["placed", "connected"] and len(server.published) == 3
     assert server.registration()["Connected"] == "true" and server.registration()["Since"] == "1970-01-01T00:20:00+00:00"
 
