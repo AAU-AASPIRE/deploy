@@ -224,14 +224,30 @@ def manifest(args, spec):
 
 def service(args):
     """Build and start the module service in ~/module-service on the Pi (a compose project of its own: FORTE's
-    container is not touched) and show its health."""
+    container is not touched) and show its health. The lab's Pis reach no package index (since Dec 2026), so
+    by default its image is built here for arm64 and loaded on the Pi (``--build-on-pi``: built there)."""
     ssh(args, "mkdir -p ~/module-service/data ~/forte/manifest ~/forte/boot")
     files = [SERVICE / f for f in ("service.py", "Dockerfile", "compose.yaml")]
     subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:module-service/"], check=True)
+    if not args.build_on_pi:
+        ship_image(args, SERVICE, "module-service:latest")
     # The login's ids for the container's user, and the docker group's for reading Docker's socket.
+    build = "--build" if args.build_on_pi else "--no-build --force-recreate"
     ssh(args, 'cd ~/module-service && printf "UID=%s\nGID=%s\nDOCKER_GID=%s\n" "$(id -u)" "$(id -g)" '
-              '"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d --build && docker compose ps')
+              f'"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d {build} && docker compose ps')
     print(f"module service: http://{args.host}:8000/health")
+
+
+def ship_image(args, context: Path, image: str):
+    """Build ``image`` from ``context`` here for the Pi (linux/arm64, Docker's emulation; the first build takes
+    minutes, later ones come from the cache) and load it into the Pi's Docker."""
+    subprocess.run(["docker", "buildx", "build", "--platform", "linux/arm64", "-t", image, "--load", str(context)],
+                   check=True)
+    print(f"[{args.host}] docker load < {image}")
+    saved = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE)
+    subprocess.run(["ssh", f"{args.user}@{args.host}", "docker load"], stdin=saved.stdout, check=True)
+    if saved.wait() != 0:
+        raise subprocess.CalledProcessError(saved.returncode, "docker save")
 
 
 def log(args):
@@ -275,6 +291,9 @@ def main():
             sub.add_argument("--line", type=int, help=f"GPIO (BCM) line; default: on-board ACT LED ({ONBOARD_LED})")
             sub.add_argument("--chip", type=int, default=0)
             sub.add_argument("--period-ms", type=int, default=500)
+        if name == "service":
+            sub.add_argument("--build-on-pi", action="store_true",
+                             help="build the image on the Pi (it needs to reach PyPI) instead of here")
         if name in ("blink", "module"):
             sub.add_argument("--print", action="store_true", help="Print the boot file, send nothing")
         if name == "log":
