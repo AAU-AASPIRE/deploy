@@ -2,12 +2,12 @@
 line, and the modules on their Pis.
 
     python publish.py                                # to the stack on this PC (http://localhost:8081)
-    python publish.py --only aas-model               # one part: aas-model | line | modules | pi-modules
+    python publish.py --only aas-model               # one part: aas-model | line | modules | pi-modules | examples (with the Type AASs)
     python publish.py --url http://<server>:8081     # the lab's server: only with the user's go
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
-   ``RESOURCE_FACTORIES``): the stations of the industrial line (loading, dispensing, stoppering,
-   capping, inspection, unloading), the planar table and its shuttles, the filling line, the orchestrator and the planner.
+   ``RESOURCE_FACTORIES``): the modules of the industrial line (loading, stoppering, capping,
+   inspection, unloading; the filling module is aas-model's example, ``--only examples``), the planar table and its shuttles, the filling line, the orchestrator and the planner.
 2. line: the example line (``cell/examples/example_line.py``) on the lab's table (``--table lab``: 3 x 4
    flyways, the modules where their switch ports are, places.yaml): the line, the planar table and its
    shuttles as the controller describes them, the modules and their components, the products and
@@ -21,9 +21,9 @@ line, and the modules on their Pis.
 ``--only pi-modules`` publishes every module that has a Pi (each spec with a ``pi`` target), each with its
 components, described for its Pi, and nothing else: no line, products or planar table.
 
-The ids of 1 and 2 differ (``planarTableAAS`` is aas-model's table, ``PlanarTableAAS`` the
-controller's), so both are on the server side by side. BaSyx keeps them in MongoDB: a restart of
-the stack keeps them.
+One asset has one AAS, named after it (21 Dec): 1 and 2 describe the same table, shuttles and modules
+(``PlanarTable``, ``PlanarShuttle1``, ``StopperingModule``, ...) under the same ids, so the part published
+last replaces the other's description. BaSyx keeps them in MongoDB: a restart of the stack keeps them.
 """
 from __future__ import annotations
 
@@ -49,6 +49,11 @@ from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
 from modreg import model, profile as profiles                   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
+
+# aas-model's example AASs (examples/aas: the filling module and its components, the vial, its batch, order and
+# filling slice), as they are exported there, and the Type AASs they are derived from
+# (examples/aas/types, D39), published beside them.
+EXAMPLES = Path(__file__).resolve().parents[1] / "aas-model" / "examples" / "aas"
 
 # Modules that run on a Pi and are not on the example line (yet): published alone, from their pi target, each
 # with its place round the table (side, flyway from the base corner).
@@ -99,6 +104,25 @@ def pi_modules() -> dict[str, dict]:
     return found
 
 
+def derived(env: dict) -> str | None:
+    """The id of the Type AAS ``env``'s shell is derived from."""
+    keys = (env["assetAdministrationShells"][0].get("derivedFrom") or {}).get("keys") or [{}]
+    return keys[0].get("value")
+
+
+def examples() -> dict[str, dict]:
+    """aas-model's example AASs and the Type AASs an AAS is derived from (an example or one of aas-model's lab
+    instances), each file an AAS environment, by idShort (the types first). The types above them (Resource, Module,
+    System, ...) stay in aas-model: every tool reads the type tree from aas_model.types, none from the server."""
+    def load(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+    found = {env["assetAdministrationShells"][0]["idShort"]: env for env in map(load, sorted(EXAMPLES.glob("*.json")))}
+    used = {derived(env) for env in [*found.values(), *aas_model_instances().values()]}
+    types = {env["assetAdministrationShells"][0]["idShort"]: env for env in map(load, sorted((EXAMPLES / "types").glob("*.json")))
+             if env["assetAdministrationShells"][0]["id"] in used}
+    return {**types, **found}
+
+
 def send(server: AasServer, envs: dict[str, dict]) -> None:
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
@@ -110,7 +134,7 @@ def send(server: AasServer, envs: dict[str, dict]) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8081", help="the AAS environment")
-    parser.add_argument("--only", choices=["aas-model", "line", "modules", "pi-modules"], help="publish this part only")
+    parser.add_argument("--only", choices=["aas-model", "line", "modules", "pi-modules", "examples"], help="publish this part only")
     args = parser.parse_args(argv)
     server = AasServer(args.url, timeout=30)
     if args.only in (None, "aas-model"):
@@ -124,6 +148,9 @@ def main(argv=None) -> int:
     if args.only in (None, "modules"):
         print("== modules beside the line, on their Pis")
         send(server, modules_beside_the_line())
+    if args.only == "examples":
+        print("== aas-model's example AASs")
+        send(server, examples())
     if args.only == "pi-modules":
         print("== every module on its Pi")
         send(server, pi_modules())

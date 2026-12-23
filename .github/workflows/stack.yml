@@ -1,15 +1,15 @@
 # The lab stack as one system: every repository it is built from, side by side as the workspace has them, brought up
 # with the simulated stations and checked by tests/test_stack.py (what one repository changes must not break how it
 # works with the others), and the DMP's compile check of aas-model's whole catalog (scripts/check_dmp_compiles_models.sh).
-# Nightly, by hand, and when a repository's main changes (repository_dispatch from it). By hand, `ref` names the branch of
-# aas-model, ontologies and aaspire-tools to test together (execution-model, while that work runs beside main).
+# Nightly, by hand, and when a repository's main changes (repository_dispatch from it). By hand, `ref` names the branch
+# to test together, of every repository but state-store and iec61499-mgmt-py (which have only main).
 name: stack
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Branch of aas-model, ontologies and aaspire-tools"
+        description: "Branch of the repositories tested together (state-store and iec61499-mgmt-py: main)"
         default: main
   schedule:
     - cron: "0 2 * * *"
@@ -34,6 +34,7 @@ jobs:
         with:
           repository: AAU-AASPIRE/aas-camel-dmp
           path: aas-camel-dmp
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/setup-java@v5
         with:
           java-version: "25"
@@ -61,6 +62,7 @@ jobs:
         with:
           repository: AAU-AASPIRE/aas-camel-dmp
           path: aas-camel-dmp
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/state-store
@@ -74,10 +76,12 @@ jobs:
         with:
           repository: AAU-AASPIRE/station-simulator
           path: station-simulator
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/basyx-aas-web-ui
           path: basyx-aas-web-ui
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/iec61499-mgmt-py
@@ -91,15 +95,19 @@ jobs:
         with:
           repository: AAU-AASPIRE/aaspire-mas
           path: aaspire-mas
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
           repository: AAU-AASPIRE/aseptic-line
           path: aseptic-line
+          ref: ${{ inputs.ref || 'main' }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: The stack's secrets
-        run: printf "INFLUX_PASSWORD=%s\nINFLUX_TOKEN=%s\n" "$(openssl rand -hex 12)" "$(openssl rand -hex 24)" > deploy/aas/.env
+        run: >
+          printf "INFLUX_PASSWORD=%s\nINFLUX_TOKEN=%s\nIMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=%s\n"
+          "$(openssl rand -hex 12)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > deploy/aas/.env
       - name: Up, with the stations
         working-directory: deploy/aas
         run: docker compose -f compose.yaml -f stations.yaml up -d --build --wait --wait-timeout 600

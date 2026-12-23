@@ -62,7 +62,7 @@ class Server:
             elements[[e["idShort"] for e in elements].index(name)] = copy.deepcopy(body)
         return 201
 
-    def registration(self, shell="https://smartproductionlab.aau.dk/aas/StopperingModuleAAS"):
+    def registration(self, shell="https://smartproductionlab.aau.dk/aas/StopperingModule"):
         return reconcile.values(self.get(f"submodels/{reconcile.b64(shell + '/submodels/Variables')}/submodel-elements/Registration") or {})
 
 
@@ -79,7 +79,7 @@ def line(tmp_path, monkeypatch):
     monkeypatch.setattr(reconcile, "place_in_aas", lambda aas, shell, table, coordinate, pose: placed.append(pose) or "written")
     server = Server()
     made = lambda: reconcile.Reconciler(server, reconcile.Ledger(tmp_path / "registration.json"),  # noqa: E731
-                                        ("http://aas:8081", "https://x/aas/PlanarTableAAS"), grace=GRACE, forget=FORGET)
+                                        ("http://aas:8081", "https://x/aas/PlanarTable"), grace=GRACE, forget=FORGET)
     return server, made, placed
 
 
@@ -92,7 +92,7 @@ def test_a_new_module_is_published_with_its_components_and_marked_connected(line
     server, made, placed = line
     m = plugged()
     events = made().run([m], {0: manifest}, now=1000.0)
-    assert sorted(server.published) == ["StopperingArmAAS", "StopperingLinearAxisAAS", "StopperingModuleAAS"]
+    assert sorted(server.published) == ["StopperingArm", "StopperingLinearAxis", "StopperingModule"]
     assert events[0]["module"] == "Stoppering" and events[0]["done"] == ["published", "placed", "connected"]
     assert server.registration() == {"Connected": "true", "Host": "172.20.100.155", "Port": "Port20",
                                      "Place": "west 1", "Since": "1970-01-01T00:16:40+00:00"}
@@ -129,15 +129,15 @@ def test_a_changed_manifest_replaces_the_aass(line, manifest):
 def test_an_aas_gone_from_the_server_is_published_again(line, manifest):
     server, made, _ = line
     made().run([plugged()], {0: manifest}, now=1000.0)
-    del server.held["shells"]["https://smartproductionlab.aau.dk/aas/StopperingArmAAS"]
+    del server.held["shells"]["https://smartproductionlab.aau.dk/aas/StopperingArm"]
     events = made().run([plugged()], {0: manifest}, now=1010.0)
-    assert events[0]["done"][0] == "published" and "StopperingArmAAS" in server.published[3:]
+    assert events[0]["done"][0] == "published" and "StopperingArm" in server.published[3:]
 
 
 def test_an_aas_of_the_same_asset_under_another_id_is_stale_and_removed(line, manifest):
     server, made, _ = line
     old = {"id": "https://old/aas/Stoppering", "idShort": "StopperingOld",
-           "assetInformation": {"globalAssetId": "https://smartproductionlab.aau.dk/assets/StopperingModule"},
+           "assetInformation": {"globalAssetId": "https://smartproductionlab.aau.dk/aas/StopperingModule"},
            "submodels": [{"keys": [{"type": "Submodel", "value": "https://old/sm/Skills"}]}]}
     server.held["shells"][old["id"]] = old
     server.held["submodels"]["https://old/sm/Skills"] = {"id": "https://old/sm/Skills", "idShort": "Skills"}
@@ -154,7 +154,7 @@ def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, ma
     made().run([plugged()], {0: manifest}, now=1000.0)
     assert made().run([], {}, now=1000.0 + GRACE - 1) == []          # a reboot's first seconds
     events = made().run([], {}, now=1000.0 + GRACE)
-    assert events == [{"asset": "https://smartproductionlab.aau.dk/assets/StopperingModule", "module": "Stoppering",
+    assert events == [{"asset": "https://smartproductionlab.aau.dk/aas/StopperingModule", "module": "Stoppering",
                        "done": ["disconnected"]}]
     assert server.registration() == {"Connected": "false", "Host": "172.20.100.155", "Port": "", "Place": "",
                                      "Since": "1970-01-01T00:17:10+00:00"}
@@ -202,9 +202,9 @@ def test_an_aas_named_is_removed_with_its_submodels(line, manifest):
     server, made, _ = line
     made().run([plugged()], {0: manifest}, now=1000.0)
     sm = len(server.held["submodels"])
-    done = made().remove(["StopperingArmAAS", "Nothing"])
+    done = made().remove(["StopperingArm", "Nothing"])
     assert "Nothing: not on the server" in done
-    assert "https://smartproductionlab.aau.dk/aas/StopperingArmAAS" not in server.held["shells"]
+    assert "https://smartproductionlab.aau.dk/aas/StopperingArm" not in server.held["shells"]
     assert len(server.held["submodels"]) < sm
 
 

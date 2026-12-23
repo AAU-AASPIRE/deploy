@@ -9,7 +9,7 @@
 # the web UI names them: W2, W3 on the west side, N1, N2 on the north side, E2, E3 on the east side (W1 and E1 at
 # the bottom, N1 on the left). Four modules for six places: they are moved round the table and register again where
 # they are plugged in (the BCO demo). Which module is on which port is the switch's (register.py), not written here.
-table: {aas: PlanarTableAAS, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0, module: {width: 240.0, depth: 240.0}}
+table: {aas: PlanarTable, coordinate: TableBase, columns: 3, rows: 4, flyway: 240.0, module: {width: 240.0, depth: 240.0}}
 ports:
   Port20: {side: west, flyway: 1}    # W2
   Port22: {side: west, flyway: 2}    # W3

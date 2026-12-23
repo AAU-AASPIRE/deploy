@@ -272,14 +272,23 @@ services:
       # The AIMC plugin: what the DMP made of each mapping (its status and diagnostics), proxied read-only.
       DMP_STATUS_URL: http://dmp:8080/management/status
       DMP_MAPPINGS_URL: http://dmp:8080/management/mappings
+      # The Orders module: the order manager (modorder below, profile orders), proxied at /api/order-manager.
+      ORDER_MANAGER_URL: http://modorder:8096
       # The TimeSeries plugin: the LinkedSegments' query API on InfluxDB, the token added by the proxy.
       INFLUXDB_PROXY_ORIGIN: http://influxdb:8086
       INFLUXDB_PROXY_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
+      # Required for the AIMC transformation editor to persist a saved blob.
+      ALLOW_EDITING: 'true'
+      # Styling
+      LOGO_PATH: novo-logo.png
+      PRIMARY_COLOR: '#000eaa'
+      COPYRIGHT_NAME: "Aalborg University"
     # Where the browser reaches a stack: the profiles Local (this computer, selected first), Lab (the server) and
     # Default (the web UI's example), switched in its settings; server.yaml mounts the server's copy (Lab first).
     # No AAS_REPO_PATH and the like: they would override the profiles.
     volumes:
       - ./basyx-infra.yml:/basyx-infra.yml:ro
+      - ./novo-logo.png:/usr/src/app/dist/Logo/novo-logo.png
     depends_on:
       - aas-environment
 
@@ -358,6 +367,35 @@ services:
         condition: service_started
       mongo:
         condition: service_healthy
+      aas-environment:
+        condition: service_healthy
+
+  # The order manager (aaspire-tools modorder, plan D56): the web UI's Orders module places an order, the manager keeps
+  # it in its Order AAS here, plans the order's Process AAS (pddl-planner, ENHSP) and runs it on bt-controller; how each
+  # unit ended it reads from the state store. Only with the profile orders (python deploy/aas.py up --orders).
+  # bt-controller is not part of this stack yet: started as slice/README.md says (bt-controller-slice, on this
+  # network), or set BT_CONTROLLER_URL.
+  modorder:
+    image: lab-orders:1.0
+    build:
+      context: ../..
+      dockerfile: deploy/aas/orders.Dockerfile
+    container_name: lab-modorder
+    profiles: [orders]
+    command: ["serve", "--basyx", "http://aas-environment:8081",
+              "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}",
+              "--store", "http://state-store:7878", "--port", "8096", "--learn",
+              # before, what is observed over OPC UA was published once a second, and every step waited for it (D70)
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/types/PlanarShuttle=2026-12-22T18:23:34Z",
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/FillingModule=2026-12-22T18:23:34Z"]
+    environment:                # --learn: after each order, modlearn fits the line's durations from the trace (D65)
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ap2030
+      INFLUX_TOKEN: ${INFLUX_TOKEN:-}
+    ports:
+      - "8098:8096"      # on the host 8096 is the gateway's, 8097 the simulation's
+    restart: unless-stopped
+    depends_on:
       aas-environment:
         condition: service_healthy
 

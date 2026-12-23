@@ -26,7 +26,7 @@ MODULE = {"name": "Stoppering", "state": "Execute", "occupied": True, "homed": {
 @pytest.fixture
 def pi(tmp_path, monkeypatch):
     """A Pi whose FORTE runs the stoppering program; ``pi`` holds what each part answers."""
-    (tmp_path / "manifest.json").write_text('{"module": "Stoppering", "profiles": [{"id_short": "StopperingModuleAAS"}]}')
+    (tmp_path / "manifest.json").write_text('{"module": "Stoppering", "profiles": [{"id_short": "StopperingModule"}]}')
     (tmp_path / "forte.fboot").write_text(BOOT)
     monkeypatch.setattr(service, "MANIFEST", tmp_path / "manifest.json")
     monkeypatch.setattr(service, "BOOT", tmp_path / "forte.fboot")
@@ -62,7 +62,7 @@ def health(client):
 
 def test_the_manifest_is_the_modules_aas(pi):
     client = TestClient(service.app)
-    assert client.get("/aas").json()["profiles"][0]["id_short"] == "StopperingModuleAAS"
+    assert client.get("/aas").json()["profiles"][0]["id_short"] == "StopperingModule"
     assert client.get("/").json()["module"] == "Stoppering"
 
 
@@ -77,7 +77,7 @@ def test_the_position_is_kept_as_the_registration_put_it(pi, tmp_path):
     put = {"port": "Port18", "side": "west", "flyway": 0, "pose": {"x": 0, "y": 120, "yaw": -90}, "set_by": "register.py"}
     assert client.put("/position", json=put).status_code == 200
     kept = client.get("/position").json()
-    assert kept["pose"] == {"x": 0.0, "y": 120.0, "yaw": -90.0} and kept["relative_to"] == ["PlanarTableAAS", "TableBase"]
+    assert kept["pose"] == {"x": 0.0, "y": 120.0, "yaw": -90.0} and kept["relative_to"] == ["PlanarTable", "TableBase"]
     assert kept["at"]                                  # stamped when it was put
     assert (tmp_path / "data" / "position.json").exists()
 

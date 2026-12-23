@@ -2,20 +2,23 @@
 
     python aas.py up          # write the secrets to aas/.env if there are none, start it all
     python aas.py up --agents # ... with the line's agents (the multi-agent orchestrator)
+    python aas.py up --orders # ... with the order manager (modorder; the web UI's Orders module), on bt-controller
     python aas.py up --stations          # ... with the simulated PackML stations (station-simulator, aas/stations.yaml)
     python aas.py up --stations --camera # ... and the inspection station, which needs a camera
     python aas.py status      # the containers, and what the DMP made of the AIMCs
-    python aas.py status FillingModuleAAS    # ... and why each of its mappings that does not run does not
-    python aas.py rows FillingModuleAAS      # the latest row of each of a module's time series
+    python aas.py status FillingModule    # ... and why each of its mappings that does not run does not
+    python aas.py rows FillingModule      # the latest row of each of a module's time series
     python aas.py logs dmp
     python aas.py down        # stop it (InfluxDB keeps its data in a volume)
 
 Web UI http://localhost:3000, AAS environment http://localhost:8081, DMP http://localhost:8085,
-InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed),
+InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed; buckets ap2030, the DMP's
+series, and execution, the controller's trace),
 the inspection images http://localhost:8333/inspection/... (S3; the cameras' key in aas/.env),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
-at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd).
+at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd) and the line's gateway on 8096; with
+--orders the order manager at http://localhost:8098. The simulation service is on 8097.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
@@ -30,6 +33,8 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -39,6 +44,7 @@ ENV = STACK / ".env"
 DMP = "http://localhost:8085"
 INFLUX = "http://localhost:8086"
 BUCKET = "ap2030"
+TRACE_BUCKET = "execution"      # the executors' trace (plan D48, 4.15): bt-controller's TRACE_INFLUX_BUCKET
 
 
 STATIONS = STACK / "stations.yaml"
@@ -74,13 +80,47 @@ def up(args) -> None:
     lines = ENV.read_text(encoding="utf-8").splitlines() if ENV.exists() else []
     if (now := with_secrets(lines)) != lines:
         ENV.write_text("\n".join(now) + "\n", encoding="utf-8")
-    profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else [])]
+    profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
+                *(["--profile", "orders"] if args.orders else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
+    bucket(TRACE_BUCKET)
+
+
+def influx(method: str, path: str, body: dict | None = None) -> dict:
+    request = urllib.request.Request(f"{INFLUX}{path}", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": f"Token {secret('INFLUX_TOKEN')}",
+                                              "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=10) as answer:
+        return json.load(answer)
+
+
+def bucket(name: str, wait: float = 60.0) -> None:
+    """Create InfluxDB's bucket `name` in the org unless it exists (no retention yet: open question 11)."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            with urllib.request.urlopen(f"{INFLUX}/health", timeout=5):
+                break
+        except OSError:
+            if time.monotonic() > deadline:
+                print(f"InfluxDB does not answer at {INFLUX}: bucket {name} not checked")
+                return
+            time.sleep(2)
+    try:
+        if influx("GET", f"/api/v2/buckets?org=ap2030&name={name}").get("buckets"):
+            return
+    except urllib.error.HTTPError as e:
+        if e.code != 404:   # InfluxDB answers a name it does not know with 404
+            raise
+    org = influx("GET", "/api/v2/orgs?org=ap2030")["orgs"][0]["id"]
+    influx("POST", "/api/v2/buckets", {"orgID": org, "name": name, "retentionRules": []})
+    print(f"Created InfluxDB bucket {name}")
 
 
 def down(args) -> None:
-    # The agents and the stations too, if they run.
-    compose("--profile", "agents", "--profile", "camera", "down", "--remove-orphans", stations=True)
+    # The agents, the order manager and the stations too, if they run.
+    compose("--profile", "agents", "--profile", "camera", "--profile", "orders", "down", "--remove-orphans", stations=True)
 
 
 def logs(args) -> None:
@@ -142,6 +182,8 @@ def main():
         sub.set_defaults(fn=fn)
         if name == "up":
             sub.add_argument("--agents", action="store_true", help="also start the line's agents (profile agents)")
+            sub.add_argument("--orders", action="store_true",
+                             help="also start the order manager (profile orders; bt-controller as slice/README.md says)")
             sub.add_argument("--stations", action="store_true",
                              help="also start the simulated PackML stations (station-simulator beside this repository)")
             sub.add_argument("--camera", action="store_true", help="also the inspection station, which needs a camera")
@@ -151,7 +193,7 @@ def main():
             sub.add_argument("service", nargs="?")
             sub.add_argument("--lines", type=int, default=100)
         if name == "rows":
-            sub.add_argument("asset", help="the AAS idShort the series are tagged with, e.g. FillingModuleAAS")
+            sub.add_argument("asset", help="the AAS idShort the series are tagged with, e.g. FillingModule")
             sub.add_argument("--since", default="1h", help="how far back, a Flux duration (default 1h)")
     args = parser.parse_args()
     args.fn(args)

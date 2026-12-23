@@ -23,11 +23,13 @@ def free_port() -> int:
 
 
 @pytest.fixture
-def loading():
+def loading(request):
+    """The module's port; its robot 20 times as quick, or as a test asks (``indirect``)."""
     if not SPEC.exists():
         pytest.skip("needs the aseptic line beside this repository")
     port = free_port()
-    server = subprocess.Popen([sys.executable, "-m", "modpy", "serve", str(SPEC), "--port", str(port), "--speed", "20"],
+    server = subprocess.Popen([sys.executable, "-m", "modpy", "serve", str(SPEC), "--port", str(port),
+                               "--speed", getattr(request, "param", "20")],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -56,3 +58,12 @@ def test_a_robot_module_is_reset_and_runs_its_skills(loading):
     assert "OK: Home Succeeded" in bench(loading, "skill", "Loading", "Home")
     out = bench(loading, "skill", "Loading", "Loading")
     assert "OK: Loading Succeeded" in out, out
+
+
+@pytest.mark.parametrize("loading", ["1"], indirect=True)
+def test_a_skill_past_its_limit_is_stopped_while_it_runs(loading):
+    """Its Start is answered only when the run has ended: the limit, and Ctrl-C, have to hold before that."""
+    bench(loading, "reset", "Loading")
+    out = bench(loading, "skill", "Loading", "Loading", "--limit", "1.5")
+    assert "Loading not done within 2 s: Stop" in out and "Module/Stop -> [True, 0]" in out, out
+    assert "Loading: Stopp" in bench(loading, "status", "Loading")

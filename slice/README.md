@@ -1,0 +1,25 @@
+# The slice, run live
+
+Phase 7's end-to-end run: a batch of vials through the filling module, simulated in FORTE on this PC,
+called through BaSyx and the DMP by bt-controller, planned by pddl-planner from the live state store.
+Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
+
+1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP).
+2. The module, in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it):
+   `python cell/sim/run_module.py cell/modules/filling.yaml`, from `aseptic-line`.
+3. `python slice/generate_filling.py .cache/filling-aas`: the module's AASs, reached at
+   `host.docker.internal:4840`.
+4. `python slice/publish_slice.py .cache/filling-aas`: aas-model's instances and examples, the generated
+   module in place of the example's. Wait until the DMP has applied it (`repairPending` false).
+5. `python slice/prep_module.py`: the module in Execute and free.
+6. An order, planned by modorder (the stack's `lab-modorder`, port 8098): `POST /orders` with the product and
+   quantity, then `POST /orders/<n>/release` once it is Checked.
+7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090
+   -e AAS_SERVER=aas-environment -e AAS_PORT=8081 -e AAS_REGISTRY=aas-registry -e AAS_REGISTRY_PORT=8080
+   -e STATE_STORE_URL=http://state-store:7878 -e BT_METRICS_DIR=/tmp/metrics
+   -e TRACE_INFLUX_URL=http://influxdb:8086 -e TRACE_INFLUX_TOKEN=<INFLUX_TOKEN of aas/.env> bt-controller:execution-model`
+   (the trace, plan D48: spans of each unit's steps, phases and checks in InfluxDB's bucket `execution`, which
+   `aas.py up` creates; without TRACE_INFLUX_URL nothing is traced).
+
+`two_occupy.py` checks that the module serves two Occupy calls at once (one accepted, one refused).
+The controller compiles each Process AAS's graph into a unit's tree itself (plan 4.14 step 7).

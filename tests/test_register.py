@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import register  # noqa: E402
 
-TABLE = {"aas": "PlanarTableAAS", "coordinate": "TableBase", "columns": 3, "rows": 4, "flyway": 240.0}
+TABLE = {"aas": "PlanarTable", "coordinate": "TableBase", "columns": 3, "rows": 4, "flyway": 240.0}
 
 
 @pytest.mark.parametrize("side, flyway, pose", [
@@ -72,7 +72,7 @@ def test_a_module_is_placed_once_and_not_again(monkeypatch):
     assert [(m["port"], m["place"], m["written"]) for m in done] == [
         ("Port22", "west 2", True), ("Port5", None, False), (None, None, False)]
     url, put = modules.put[0]
-    assert url == "http://172.20.100.155:8000/position" and put["relative_to"] == ["PlanarTableAAS", "TableBase"]
+    assert url == "http://172.20.100.155:8000/position" and put["relative_to"] == ["PlanarTable", "TableBase"]
     modules.positions["172.20.100.155"] = put             # the module keeps it
     again = register.register([dict(found[0])], on_switch, table, by_port, write=True)
     assert again[0]["written"] is False and len(modules.put) == 1
@@ -103,7 +103,7 @@ def test_a_robot_module_is_placed_where_its_robot_stands_whatever_its_port(monke
     assert fixed["Scrapping"]["pose"] == {"x": 845.0, "y": 1085.0, "yaw": -90.0}       # between N3 and E4
     url, put = modules.put[0]
     assert url == "http://172.20.100.172:8000/modules/Loading/position"
-    assert put["robot"] == "KUKA1" and put["relative_to"] == ["PlanarTableAAS", "TableBase"]
+    assert put["robot"] == "KUKA1" and put["relative_to"] == ["PlanarTable", "TableBase"]
 
 
 def test_a_dry_run_writes_nothing(monkeypatch):
@@ -145,8 +145,8 @@ class Server:
         return type("Answer", (), {"raise_for_status": lambda _: None})()
 
 
-TABLE_ID = "https://smartproductionlab.aau.dk/aas/PlanarTableAAS"
-SHELL = "https://smartproductionlab.aau.dk/aas/StopperingModuleAAS"
+TABLE_ID = "https://smartproductionlab.aau.dk/aas/PlanarTable"
+SHELL = "https://smartproductionlab.aau.dk/aas/StopperingModule"
 
 
 def test_the_place_goes_into_the_modules_aas_relative_to_the_tables_base_once(monkeypatch):
@@ -166,8 +166,8 @@ def test_the_place_goes_into_the_modules_aas_relative_to_the_tables_base_once(mo
 
 def test_the_modules_aas_is_the_one_its_manifest_names():
     manifest = {"module": "Capping", "profiles": [{"aas_type": "Component", "id": "c"},
-                                                 {"aas_type": "Module", "id": "https://x/aas/CappingModuleAAS"}]}
-    assert register.module_aas(manifest) == "https://x/aas/CappingModuleAAS"
+                                                 {"aas_type": "Module", "id": "https://x/aas/CappingModule"}]}
+    assert register.module_aas(manifest) == "https://x/aas/CappingModule"
     assert register.module_aas(None) is None
 
 

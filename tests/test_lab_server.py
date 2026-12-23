@@ -42,7 +42,8 @@ def test_an_env_from_before_the_image_store_gets_its_key_and_keeps_the_rest(tmp_
     env.write_text("INFLUX_PASSWORD=a\nINFLUX_TOKEN=b\nOTHER=c\n")
     monkeypatch.setattr(aas, "ENV", env)
     monkeypatch.setattr(aas, "compose", lambda *args, **options: None)
-    aas.up(type("Args", (), {"agents": False, "stations": False, "camera": False}))
+    monkeypatch.setattr(aas, "bucket", lambda name: None)              # else it asks this computer's InfluxDB
+    aas.up(type("Args", (), {"agents": False, "stations": False, "camera": False, "orders": False}))
     lines = env.read_text().splitlines()
     assert lines[:3] == ["INFLUX_PASSWORD=a", "INFLUX_TOKEN=b", "OTHER=c"] and lines[3] == "IMAGE_STORE_KEY=camera"
     assert lines[4].startswith("IMAGE_STORE_SECRET=") and len(lines) == 5

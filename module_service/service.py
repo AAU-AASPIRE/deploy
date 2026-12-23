@@ -120,7 +120,7 @@ class Position(BaseModel):
     side: str | None = None                # west, south, east or north of the table
     flyway: int | None = None              # along that side, from the table's base corner
     pose: Pose | None = None
-    relative_to: list[str] = ["PlanarTableAAS", "TableBase"]   # the AAS and its coordinate
+    relative_to: list[str] = ["PlanarTable", "TableBase"]   # the AAS and its coordinate
     set_by: str | None = None
     at: str | None = None
 

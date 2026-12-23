@@ -10,6 +10,8 @@
 !aaspire-tools/modreg
 !aaspire-tools/modlink
 !aaspire-tools/modpy
+!aaspire-tools/modlearn
+!aaspire-tools/modorder
 !aaspire-tools/pyproject.toml
 !aaspire-tools/README.md
 !aaspire-mas/aaspire_mas
