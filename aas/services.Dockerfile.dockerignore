@@ -13,9 +13,9 @@
 !aaspire-tools/modlearn
 !aaspire-tools/pyproject.toml
 !aaspire-tools/README.md
-!AAS-MAS/lineagents
-!AAS-MAS/pyproject.toml
-!AAS-MAS/README.md
+!aaspire-mas/aaspire_mas
+!aaspire-mas/pyproject.toml
+!aaspire-mas/README.md
 !ontologies
 !aseptic-line/cell/modules
 **/__pycache__

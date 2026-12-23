@@ -1,0 +1,36 @@
+# The three robot modules on the lab's research server (172.20.100.172), run in Python (modpy): Loading
+# (KUKA1, 172.20.100.15), Unloading (KUKA4, .14) and Scrapping (KUKA5, .16), each a module as the
+# IEC 61499 ones are (occupation, module state, skills over OPC UA, below /Objects/<Module> of one
+# server at opc.tcp://172.20.100.172:4840). Their robots are driven over the C3 Bridge (--live Robot:
+# the KRL globals of AaspireVars.dat), their grippers by the ESP32 at 172.20.100.167:9001 (--live Gripper,
+# since 16 Dec: KUKA5 gripper 1, KUKA1 2, KUKA4 3; nothing is sent until a gripper skill runs). One manifest for the three, made on the PC:
+#   modreg manifest cell/modules/python/loading.yaml --with cell/modules/python/unloading.yaml \
+#       cell/modules/python/scrapping.yaml --host 172.20.100.172 --out deploy/modpy/manifest/manifest.json
+# then on the server, in the folder with the repositories side by side:
+#   docker compose -f deploy/modpy/robots.compose.yaml up -d --build | logs -f | down
+# Started, it writes AAS_JOB 0 and AAS_START FALSE to each robot; a robot moves only when a skill is
+# started and its program (AaspireInfeed, AaspireOutfeed, AaspireScrap) runs in automatic. Each module's
+# own service, as a Pi's, is at :8000/modules/<Module> (health, position; register.py places them where
+# their robots stand, places.yaml's fixed), its positions kept in the volume robots-data. It listens on the
+# server's lab address only: Zenoh's router has 127.0.0.1:8000.
+services:
+  robots:
+    build:
+      context: ../..
+      dockerfile: deploy/modpy/Dockerfile
+    image: modpy:latest
+    container_name: lab-robots
+    restart: unless-stopped
+    # Host network: the mDNS announcement on the lab's network, and OPC UA's endpoints carry the
+    # server's address; the manifest at :8088, where the registration service fetches it.
+    network_mode: host
+    command: ["specs/loading.yaml", "specs/unloading.yaml", "specs/scrapping.yaml", "--port", "4840",
+              "--live", "Robot,Gripper", "--announce", "--manifest", "/manifest/manifest.json",
+              "--service-port", "8000", "--service-host", "172.20.100.172", "--data", "/data"]
+    volumes:
+      - ./manifest:/manifest:ro
+      - robots-data:/data
+    stop_grace_period: 5s
+
+volumes:
+  robots-data:

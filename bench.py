@@ -33,7 +33,7 @@ from modgen.library import SKILL_STATES, STATES      # noqa: E402
 SESSION = "bench"
 PORT = 4840
 # Every exported channel to duty 0 and disabled, as the container's entrypoint does when FORTE ends
-# (deploy/pi/compose.yaml); through the running container, else through a new one.
+# (forte-runtime's pi/compose.yaml); through the running container, else through a new one.
 OFF = ('for c in /hostsys/class/pwm/pwmchip*/pwm[0-9]*; do [ -d "$c" ] && '
        '{ echo 0 > "$c/duty_cycle"; echo 0 > "$c/enable"; }; done 2>/dev/null')
 PWM_OFF = (f"docker exec forte sh -c '{OFF}' || docker run --rm -v /sys/class/pwm:/hostsys/class/pwm "
@@ -64,7 +64,8 @@ class Bench:
         target = self.spec.targets[args.target]
         self.host, self.user = args.host or target.host, args.user or target.user or "admin"
         self.axis = Axis(self.spec)
-        self.ua = ModuleUa(PORT, self.spec.module, host=self.host)
+        self.port = getattr(args, "port", None) or PORT
+        self.ua = ModuleUa(self.port, self.spec.module, host=self.host)
 
     def value(self, item: str):
         return self.ua.value(f"Equipment/{self.axis.name}/{item}")
@@ -89,23 +90,33 @@ class Bench:
 
     def pwm_off(self, why: str):
         print(f"\n!!! {why}: every PWM channel off over SSH", flush=True)
-        done = self.ssh(PWM_OFF)
-        print(f"    PWM off (exit {done.returncode}) {done.stderr.strip()}", flush=True)
+        try:
+            done = self.ssh(PWM_OFF)
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"    PWM NOT off ({e!r}): USE THE EMERGENCY STOP", flush=True)
+            return
+        print(f"    PWM off (exit {done.returncode}) {done.stderr.strip()}"
+              + ("" if done.returncode == 0 else "\n    It may still run: USE THE EMERGENCY STOP"), flush=True)
         print("    No step pulses until FORTE starts again: cd ~/forte && docker compose restart", flush=True)
 
-    def abort(self):
+    def abort(self) -> bool:
         try:
-            print("    Abort ->", self.ua.call("Module/Abort", SESSION), flush=True)
+            answer = self.ua.call("Module/Abort", SESSION)
         except Exception as e:
             print("    Abort failed:", e, flush=True)
+            return False
+        print("    Abort ->", answer, flush=True)
+        return not (answer and answer[0] is False)
 
-    def guarded(self, limit: float, start, done, what: str) -> bool:
+    def guarded(self, limit: float, start, done, what: str, verbose: bool = True, skill: str = "") -> bool:
         """``start`` a motion under a timer started first; True once ``done()``. Past ``limit`` s, or
-        when a call or a read fails, the PWM goes off over SSH and the module is aborted."""
+        when a call or a read fails, the PWM goes off over SSH and the module is aborted; Ctrl-C aborts
+        the module (everything off), and turns the PWM off when the abort fails. ``skill``: the skill
+        started, given up once it has run and is Failed or Aborted. ``verbose``: print the axis every 0.1 s."""
         fired = threading.Event()
         timer = threading.Timer(limit, lambda: (fired.set(), self.pwm_off(f"{what} not done in {limit:.1f} s")))
         timer.start()
-        t0 = time.monotonic()
+        t0, ran = time.monotonic(), False
         try:
             answer = start()
             print(f"{what} ->", answer, flush=True)
@@ -113,16 +124,32 @@ class Bench:
                 timer.cancel()
                 return False
             while not fired.is_set():
-                print(f"  {time.monotonic() - t0:4.1f} s  {self.show()}", flush=True)
+                if verbose:
+                    print(f"  {time.monotonic() - t0:4.1f} s  {self.show()}", flush=True)
                 if done():
                     timer.cancel()
                     print(f"OK: {what} after {time.monotonic() - t0:.1f} s | {self.show()}", flush=True)
                     return True
+                if skill:                               # its last run's Failed is not this one's: seen running first
+                    state = self.ua.value(f"Skills/{skill}/State")
+                    if ran and state in (SKILL_STATES["Failed"], SKILL_STATES["Aborted"]):
+                        timer.cancel()
+                        print(f"NOT OK: {what}: the skill ended {'Failed' if state == SKILL_STATES['Failed'] else 'Aborted'}"
+                              f" after {time.monotonic() - t0:.1f} s | {self.show()}", flush=True)
+                        return False
+                    ran = ran or state == SKILL_STATES["Running"]
                 time.sleep(0.1)
+        except KeyboardInterrupt:
+            timer.cancel()
+            print(f"\nCtrl-C during {what}", flush=True)
+            if not self.abort():
+                self.pwm_off("The abort failed")
+            raise
         except Exception as e:
             timer.cancel()
             if not fired.is_set():
                 self.pwm_off(f"OPC UA failed during {what} ({e!r})")
+            self.abort()                                # as past the limit: not left in Execute
             return False
         timer.join()
         self.abort()
@@ -146,7 +173,7 @@ def switch(bench, args):
             print(f"  {time.monotonic() - t0:5.1f} s  connection lost ({type(e).__name__}), connecting again",
                   flush=True)
             from module_ua import ModuleUa
-            bench.ua = ModuleUa(PORT, bench.spec.module, host=bench.host)
+            bench.ua = ModuleUa(bench.port, bench.spec.module, host=bench.host)
             continue
         if now != last:
             presses += last is True and now is False
@@ -184,13 +211,13 @@ def move(bench, args):
                      and bench.ua.value("Skills/MoveAxis/State") == SKILL_STATES["Succeeded"])
     limit = bench.axis.seconds(args.to - bench.value("ActualPosition"))
     if not bench.guarded(limit, lambda: bench.ua.call("Skills/MoveAxis/Start", SESSION, args.to), there,
-                         f"MoveAxis {args.to} mm"):
+                         f"MoveAxis {args.to} mm", skill="MoveAxis"):
         return
     if args.stay:
         print(f"Staying at {args.to} mm. Home it afterwards: python bench.py home")
         return
     bench.guarded(bench.axis.seconds(args.to), lambda: bench.ua.call("Skills/Home/Start", SESSION),
-                  lambda: bench.value(bench.axis.home), "Home (the switch reached)")
+                  lambda: bench.value(bench.axis.home), "Home (the switch reached)", skill="Home")
 
 
 def run(bench, args):
@@ -207,7 +234,7 @@ def run(bench, args):
     # Down the whole travel and back, plus what the skill waits for (a crimp, a dose).
     limit = args.limit or 2 * bench.axis.seconds(bench.axis.maximum) + 10
     bench.guarded(limit, lambda: bench.ua.call(f"Skills/{args.skill}/Start", SESSION, *params), succeeded,
-                  f"{args.skill} (done within {limit:.1f} s)")
+                  f"{args.skill} (done within {limit:.1f} s)", skill=args.skill)
 
 
 def main():
@@ -217,6 +244,7 @@ def main():
     parser.add_argument("--target", default="pi")
     parser.add_argument("--host", help="default: the target's host in the spec")
     parser.add_argument("--user", help="SSH login; default: the target's user in the spec")
+    parser.add_argument("--port", type=int, default=PORT, help="the module's OPC UA port")
     parser.add_argument("--limit", type=float, help="home: seconds before the watchdog stops the axis "
                                                     "(default: the axis's whole travel at its speed, plus 2.5 s)")
     parser.add_argument("--to", type=float, default=10.0, help="move: the position in mm from the switch")

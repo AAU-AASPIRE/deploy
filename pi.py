@@ -7,6 +7,7 @@
     python pi.py module                   # run the module (cell/modules/filling.yaml) on its Pi
     python pi.py module --spec cell/modules/stoppering.yaml --print   # show the boot file
     python pi.py log
+    python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
     python pi.py pools                    # Docker's own networks out of the lab network (172.20.0.0/15)
 
 The Pi's address and login are the ``pi`` target's ``host`` and ``user`` in the module spec
@@ -15,7 +16,7 @@ Pi OS, Ubuntu); the login needs SSH key access and read/write access to /dev/gpi
 ``gpio`` on Raspberry Pi OS, ``dialout`` on Ubuntu). Build FORTE first:
 forte-runtime's ``build-modules.ps1 -Config pi/modules-pi -SkipValidate``.
 
-FORTE runs in a Docker container (deploy/pi/compose.yaml, copied to ~/forte on the Pi) with
+FORTE runs in a Docker container (forte-runtime's pi/compose.yaml, copied to ~/forte on the Pi) with
 host networking and /dev/gpiochip0; it restarts after a reboot unless stopped. The login needs
 to be in group ``docker``. On the Pi: ``cd ~/forte && docker compose ps | logs -f | stop | start``.
 sudo is needed only for the on-board LED; it asks on the terminal or reads ``PI_SUDO_PASSWORD``.
@@ -51,7 +52,8 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent                # AAU-AASPIRE: the repositories side by side
 SPEC = SPECS / "filling.yaml"
 FORTE = ROOT / "forte-runtime" / "fbe" / "build" / "modules-pi" / "output" / "bin" / "forte"
-DOCKER = TOOLS / "pi"          # Dockerfile, compose.yaml, .dockerignore
+DOCKER = ROOT / "forte-runtime" / "pi"   # FORTE's container: Dockerfile, compose.yaml, .dockerignore
+SERVICE = TOOLS / "module_service"       # the module service: service.py, Dockerfile, compose.yaml
 GPIOCHIP = "eclipse4diac::io::gpiochip::GPIOChip"
 PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
@@ -220,6 +222,34 @@ def manifest(args, spec):
     print(f"manifest: http://{args.host}:8088/manifest.json")
 
 
+def service(args):
+    """Build and start the module service in ~/module-service on the Pi (a compose project of its own: FORTE's
+    container is not touched) and show its health. The lab's Pis reach no package index (since Dec 2026), so
+    by default its image is built here for arm64 and loaded on the Pi (``--build-on-pi``: built there)."""
+    ssh(args, "mkdir -p ~/module-service/data ~/forte/manifest ~/forte/boot")
+    files = [SERVICE / f for f in ("service.py", "Dockerfile", "compose.yaml")]
+    subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:module-service/"], check=True)
+    if not args.build_on_pi:
+        ship_image(args, SERVICE, "module-service:latest")
+    # The login's ids for the container's user, and the docker group's for reading Docker's socket.
+    build = "--build" if args.build_on_pi else "--no-build --force-recreate"
+    ssh(args, 'cd ~/module-service && printf "UID=%s\nGID=%s\nDOCKER_GID=%s\n" "$(id -u)" "$(id -g)" '
+              f'"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d {build} && docker compose ps')
+    print(f"module service: http://{args.host}:8000/health")
+
+
+def ship_image(args, context: Path, image: str):
+    """Build ``image`` from ``context`` here for the Pi (linux/arm64, Docker's emulation; the first build takes
+    minutes, later ones come from the cache) and load it into the Pi's Docker."""
+    subprocess.run(["docker", "buildx", "build", "--platform", "linux/arm64", "-t", image, "--load", str(context)],
+                   check=True)
+    print(f"[{args.host}] docker load < {image}")
+    saved = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE)
+    subprocess.run(["ssh", f"{args.user}@{args.host}", "docker load"], stdin=saved.stdout, check=True)
+    if saved.wait() != 0:
+        raise subprocess.CalledProcessError(saved.returncode, "docker save")
+
+
 def log(args):
     """Show the FORTE container log."""
     compose(args, f"logs --no-color --tail {args.lines}")
@@ -245,7 +275,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fn in [("install", install), ("blink", blink), ("module", module), ("log", log),
-                     ("stop", stop), ("start", start), ("status", status), ("pools", pools)]:
+                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service)]:
         sub = commands.add_parser(name)
         sub.set_defaults(fn=fn)
         sub.add_argument("--spec", default=str(SPEC), help="Module spec (its target names the Pi)")
@@ -261,6 +291,9 @@ def main():
             sub.add_argument("--line", type=int, help=f"GPIO (BCM) line; default: on-board ACT LED ({ONBOARD_LED})")
             sub.add_argument("--chip", type=int, default=0)
             sub.add_argument("--period-ms", type=int, default=500)
+        if name == "service":
+            sub.add_argument("--build-on-pi", action="store_true",
+                             help="build the image on the Pi (it needs to reach PyPI) instead of here")
         if name in ("blink", "module"):
             sub.add_argument("--print", action="store_true", help="Print the boot file, send nothing")
         if name == "log":

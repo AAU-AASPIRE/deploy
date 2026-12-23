@@ -24,14 +24,17 @@ x-mongo: &mongo
 
 services:
   # The AASs, their submodels and the registries' descriptors are kept in MongoDB, so a restart of
-  # the stack keeps what was published (until 17 Nov they were in memory). Not published to the host,
-  # hence no password: only the stack's containers reach it. To start empty: aas.py down, then
+  # the stack keeps what was published (until 17 Nov they were in memory), and the agents' journal
+  # (database aaspire). Published on this computer's loopback only, hence no password: the stack's
+  # containers and programs on this computer reach it, nothing on the network. To start empty: aas.py down, then
   # docker volume rm lab-aas_aas-data. BaSyx is pinned to one release (the SNAPSHOT tags of before
   # gave whatever was built last, on a new computer something never tried here).
   mongo:
     image: mongo:7.0
     container_name: lab-mongo
     command: ["--wiredTigerCacheSizeGB", "0.5"]
+    ports:
+      - "127.0.0.1:27017:27017"   # this computer only: the agents' journal (database aaspire), its tests
     volumes:
       - aas-data:/data/db
     healthcheck:
@@ -108,25 +111,13 @@ services:
     image: eclipse-mosquitto:2.0.20
     container_name: lab-mosquitto
     ports:
-      - "1883:1883"
-      - "9001:9001"     # MQTT over WebSockets, for the browser
+      # Every address by default; on the research server its lab address only (MQTT_ADDRESS in .env), as a
+      # Mosquitto of the server's own (a snap) holds 127.0.0.1:1883 there.
+      - "${MQTT_ADDRESS:-0.0.0.0}:1883:1883"
+      - "${MQTT_ADDRESS:-0.0.0.0}:9001:9001"     # MQTT over WebSockets, for the browser
     # The broker the PackML stations' AASs name (aas-model's BROKER, mqtt://mosquitto:1883).
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-
-  xmpp:
-    # The XMPP server the line's agents talk through (AAS-MAS); agents register
-    # their accounts on first start. Lab network only: see prosody.cfg.lua.
-    image: prosodyim/prosody:0.12
-    container_name: lab-xmpp
-    ports:
-      - "5222:5222"
-      - "8095:8095"      # the agents' orders over HTTP: the agents service shares this network
-    extra_hosts:
-      - "host.docker.internal:host-gateway"     # for the agents: modules simulated on this computer
-    volumes:
-      - ./prosody.cfg.lua:/etc/prosody/prosody.cfg.lua:ro
-      - prosody-data:/var/lib/prosody
 
   aas-environment:
     image: eclipsebasyx/aas-environment:2.0.0-milestone-16
@@ -144,7 +135,8 @@ services:
       BASYX_AASREPOSITORY_FEATURE_DISCOVERYINTEGRATION: http://aas-discovery:8081
       BASYX_AASREPOSITORY_FEATURE_REGISTRYINTEGRATION: http://aas-registry:8080
       BASYX_SUBMODELREPOSITORY_FEATURE_REGISTRYINTEGRATION: http://sm-registry:8080
-      BASYX_EXTERNALURL: http://localhost:8081
+      # The address the descriptors give for the repository: this computer's, or the server's (PUBLIC_HOST in .env).
+      BASYX_EXTERNALURL: http://${PUBLIC_HOST:-localhost}:8081
       # An Operation with an invocationDelegation qualifier is invoked at that URL (the DMP's).
       BASYX_SUBMODELREPOSITORY_FEATURE_OPERATION_DELEGATION_ENABLED: "true"
       # Since BaSyx 2.0.0-milestone-16 a delegation to a private address is refused (HTTP 424) unless its
@@ -212,7 +204,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      # A GET: the DMP's REST routes answer no HEAD (wget --spider), so --spider failed (exit 8) while it was ready.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
       interval: 5s
       timeout: 2s
       retries: 30
@@ -235,14 +228,14 @@ services:
     ports:
       - "${WEB_UI_PORT:-3000}:3000"
     environment:
-      # The Configurator (branch feat/configurator): its server side reads the AASs and InfluxDB.
+      # The Configurator: its server side reads the AASs and InfluxDB.
       CONFIGURATOR_COORDINATES_ENABLED: "true"
       CONFIGURATOR_INFLUX_URL: http://influxdb:8086
       CONFIGURATOR_INFLUX_ORG: ap2030
       CONFIGURATOR_INFLUX_BUCKET: ap2030
       CONFIGURATOR_INFLUX_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
       CONFIGURATOR_AAS_URL: http://aas-environment:8081
-      CONFIGURATOR_PUBLIC_URL: http://localhost:${WEB_UI_PORT:-3000}
+      CONFIGURATOR_PUBLIC_URL: http://${PUBLIC_HOST:-localhost}:${WEB_UI_PORT:-3000}
       # The AIMC plugin: what the DMP made of each mapping (its status and diagnostics), proxied read-only.
       DMP_STATUS_URL: http://dmp:8080/management/status
       DMP_MAPPINGS_URL: http://dmp:8080/management/mappings
@@ -251,19 +244,17 @@ services:
       # The TimeSeries plugin: the LinkedSegments' query API on InfluxDB, the token added by the proxy.
       INFLUXDB_PROXY_ORIGIN: http://influxdb:8086
       INFLUXDB_PROXY_TOKEN: ${INFLUX_TOKEN:?run aas.py up}
-      AAS_REGISTRY_PATH: http://localhost:8082/shell-descriptors
-      SUBMODEL_REGISTRY_PATH: http://localhost:8083/submodel-descriptors
-      AAS_REPO_PATH: http://localhost:8081/shells
-      SUBMODEL_REPO_PATH: http://localhost:8081/submodels
-      CD_REPO_PATH: http://localhost:8081/concept-descriptions
-      AAS_DISCOVERY_PATH: http://localhost:8084/lookup/shells
       # Required for the AIMC transformation editor to persist a saved blob.
       ALLOW_EDITING: 'true'
       # Styling
       LOGO_PATH: novo-logo.png
       PRIMARY_COLOR: '#000eaa'
       COPYRIGHT_NAME: "Aalborg University"
+    # Where the browser reaches a stack: the profiles Local (this computer, selected first), Lab (the server) and
+    # Default (the web UI's example), switched in its settings; server.yaml mounts the server's copy (Lab first).
+    # No AAS_REPO_PATH and the like: they would override the profiles.
     volumes:
+      - ./basyx-infra.yml:/basyx-infra.yml:ro
       - ./novo-logo.png:/usr/src/app/dist/Logo/novo-logo.png
     depends_on:
       - aas-environment
@@ -288,28 +279,61 @@ services:
       aas-environment:
         condition: service_healthy
 
-  # The line's agents (python -m lineagents, docs/agents.md), the multi-agent orchestrator: only with
-  # the profile agents (python deploy/aas.py up --agents). An agent connects to its JID's domain,
-  # localhost, so the agents share the XMPP server's network (their orders' port 8095 is published
-  # there). Their passwords are made from LINEAGENTS_SECRET, the one lineagents uses on this computer.
+  # The line's Zenoh router: every agent process connects to it (the stack's agents, and agents run on
+  # a PC with --connect tcp/<this computer>:7447 --router). Its storages keep the agents' interfaces and
+  # the resources' state in memory (zenohd.json5). Its REST API on this computer only (8000).
+  zenohd:
+    image: eclipse/zenoh:1.10.2   # the version aaspire-mas pins (eclipse-zenoh)
+    container_name: lab-zenohd
+    command: ["-c", "/zenohd.json5"]
+    ports:
+      - "7447:7447"
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./zenohd.json5:/zenohd.json5:ro
+
+  # The browser's way into Zenoh (the web UI's agents view, zenoh-ts): Zenoh's remote API over WebSockets on
+  # 10000, a client of the router. zenoh-ts and this bridge are 1.10.2, the router's and the agents' version.
+  zenoh-ws:
+    image: lab-zenoh-ws:1.10.2
+    build:
+      context: .
+      dockerfile: zenoh-ws.Dockerfile
+    container_name: lab-zenoh-ws
+    ports:
+      - "10000:10000"
+    depends_on:
+      - zenohd
+
+  # The line's agents (python -m aaspire_mas, docs/agents.md), the multi-agent orchestrator: only with
+  # the profile agents (python deploy/aas.py up --agents). Start-up: the recorder (the journal in
+  # MongoDB, database aaspire), the supervisor, a resource agent per module, the order agent; all as
+  # clients of the router. Orders over HTTP on 8095.
   agents:
     image: lab-services:1.0
     pull_policy: never            # built for skill-service
     container_name: lab-agents
     profiles: [agents]
-    network_mode: service:xmpp
-    command: ["python", "-m", "lineagents", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
-              "--http", "8095"]
+    ports:
+      - "8095:8095"      # orders over HTTP
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # modules simulated on this computer
+    command: ["python", "-m", "aaspire_mas", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
+              "--connect", "tcp/zenohd:7447", "--router", "--mongo", "mongodb://mongo:27017", "--http", "8095",
+              "--stock", "/config/stock.yaml"]
+    volumes:
+      - ./stock.yaml:/config/stock.yaml:ro     # what each module uses up or fills (its counts in the web UI)
     environment:
-      LINEAGENTS_SECRET: ${LINEAGENTS_SECRET:-}
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
     restart: unless-stopped
     depends_on:
-      xmpp:
-        condition: service_started
       mosquitto:
         condition: service_started
+      zenohd:
+        condition: service_started
+      mongo:
+        condition: service_healthy
       aas-environment:
         condition: service_healthy
 
@@ -336,15 +360,30 @@ services:
       INFLUX_ORG: ap2030
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
     ports:
-      - "8096:8096"
+      - "8097:8096"      # 8096 on the host is the gateway's
     restart: unless-stopped
     depends_on:
       aas-environment:
         condition: service_healthy
 
+  # The line's state, its unit mode and its commands (start, hold, unhold, stop, abort, reset, mode) for the web UI, given to the
+  # agents as people's orders over the router (python -m aaspire_mas.gateway): with the profile agents.
+  # A process of its own beside the agents: it holds nothing of theirs and restarts on its own.
+  gateway:
+    image: lab-services:1.0
+    pull_policy: never            # built for skill-service
+    container_name: lab-gateway
+    profiles: [agents]
+    ports:
+      - "8096:8096"      # GET /line, POST /line/command, POST /line/orchestrator, POST /line/stock
+    command: ["python", "-m", "aaspire_mas.gateway", "--connect", "tcp/zenohd:7447", "--http", "8096"]
+    restart: unless-stopped
+    depends_on:
+      zenohd:
+        condition: service_started
+
 volumes:
   influxdb-data:
-  prosody-data:
   influxdb-config:
   skill-registry:
   aas-data:

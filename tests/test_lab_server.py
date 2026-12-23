@@ -1,0 +1,94 @@
+"""Offline tests of the research server's deploy script (deploy/lab_server.py): what counts as running, and the
+stack's .env."""
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import aas  # noqa: E402
+import lab_server  # noqa: E402
+
+
+def test_running_and_healthy_is_ready_and_the_vocabulary_load_may_end():
+    found = [{"Service": "mongo", "State": "running", "Health": "healthy"},
+             {"Service": "zenohd", "State": "running", "Health": ""},
+             {"Service": "state-store-vocabulary", "State": "exited", "ExitCode": 0}]
+    assert lab_server.unready(found) == []
+
+
+def test_starting_unhealthy_exited_or_a_failed_load_is_not():
+    found = [{"Service": "dmp", "State": "running", "Health": "starting"},
+             {"Service": "aas-web-ui", "State": "exited", "Health": ""},
+             {"Service": "state-store-vocabulary", "State": "exited", "ExitCode": 7}]
+    assert lab_server.unready(found) == ["dmp running starting", "aas-web-ui exited", "state-store-vocabulary exited 7"]
+
+
+def test_the_env_keeps_its_secrets_and_gets_the_servers_address(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    monkeypatch.setattr(aas, "ENV", env)
+    lab_server.environment("172.20.100.172")
+    first = env.read_text().splitlines()
+    assert [line.split("=")[0] for line in first] == ["INFLUX_PASSWORD", "INFLUX_TOKEN", "PUBLIC_HOST", "MQTT_ADDRESS"]
+    lab_server.environment("172.20.100.173")
+    again = env.read_text().splitlines()
+    assert again[:2] == first[:2] and again[2:] == ["PUBLIC_HOST=172.20.100.173", "MQTT_ADDRESS=172.20.100.173"]
+
+
+@pytest.fixture
+def workspace(tmp_path, monkeypatch):
+    """A remote repository and its clone, as the only one of the stack."""
+    def git(*args, cwd):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True)
+    remote, clone = tmp_path / "remote", tmp_path / "root" / "tool"
+    remote.mkdir()
+    git("init", "-b", "main", cwd=remote)
+    (remote / "a.txt").write_text("one")
+    git("add", "a.txt", cwd=remote)
+    git("commit", "-m", "one", cwd=remote)
+    clone.parent.mkdir()
+    git("clone", str(remote), str(clone), cwd=tmp_path)
+    (remote / "a.txt").write_text("two")
+    git("commit", "-am", "two", cwd=remote)
+    monkeypatch.setattr(lab_server, "ROOT", clone.parent)
+    monkeypatch.setattr(lab_server, "REPOS", [("tool", str(remote), "main")])
+    return clone, git
+
+
+def test_a_pull_takes_what_is_pushed(workspace):
+    clone, _ = workspace
+    (clone / "notes.txt").write_text("not tracked: kept")
+    assert lab_server.pull() is False
+    assert (clone / "a.txt").read_text() == "two" and (clone / "notes.txt").exists()
+
+
+def test_a_pull_stops_before_it_loses_work(workspace):
+    clone, git = workspace
+    (clone / "a.txt").write_text("mine")
+    with pytest.raises(SystemExit, match="tool: 1 changed files"):
+        lab_server.pull()
+    git("commit", "-am", "mine", cwd=clone)
+    with pytest.raises(SystemExit, match="tool: 1 commits not pushed"):
+        lab_server.pull()
+    assert (clone / "a.txt").read_text() == "mine"
+
+
+def test_it_deploys_on_the_lab_server_only(monkeypatch):
+    monkeypatch.setattr(lab_server, "address", lambda: "172.20.100.50")
+    monkeypatch.setattr(lab_server, "pull", lambda: pytest.fail("pulled"))
+    monkeypatch.setattr(lab_server, "compose", lambda *a, **k: pytest.fail("composed"))
+    for command in ("deploy", "pull", "down"):
+        with pytest.raises(SystemExit, match="not the lab server"):
+            lab_server.main([command])
+
+
+def test_every_repository_the_stack_builds_from_is_pulled():
+    names = {name for name, _, _ in lab_server.REPOS}
+    compose = (lab_server.STACK / "compose.yaml").read_text(encoding="utf-8")
+    dockerfile = (lab_server.STACK / "services.Dockerfile").read_text(encoding="utf-8")
+    for needed in ("state-store", "aas-camel-dmp", "basyx-aas-web-ui"):
+        assert needed in compose and needed in names
+    for line in dockerfile.splitlines():
+        if line.startswith("COPY "):
+            assert line.split()[1].split("/")[0] in names

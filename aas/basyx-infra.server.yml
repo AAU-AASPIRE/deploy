@@ -1,0 +1,70 @@
+# The web UI's infrastructure profiles (mounted at /basyx-infra.yml): the stack on a computer of its own (Local),
+# the one on the lab's research server (Lab), and the web UI's own example (Default). The Live view takes its gateway
+# (8096), MQTT (9001) and Zenoh (10000) from the host of the selected profile's AAS repository.
+# The server's copy of basyx-infra.yml (server.yaml mounts it): the same profiles, Lab selected the first time a
+# browser opens the web UI there. Keep the two in step.
+infrastructures:
+  default: lab
+
+  local:
+    name: Local
+    template: full
+    components:
+      aasDiscovery:
+        baseUrl: "http://localhost:8084"
+      aasRegistry:
+        baseUrl: "http://localhost:8082"
+      submodelRegistry:
+        baseUrl: "http://localhost:8083"
+      aasRepository:
+        baseUrl: "http://localhost:8081"
+      submodelRepository:
+        baseUrl: "http://localhost:8081"
+      conceptDescriptionRepository:
+        baseUrl: "http://localhost:8081"
+    security:
+      type: none
+
+  lab:
+    name: Lab
+    template: full
+    components:
+      aasDiscovery:
+        baseUrl: "http://172.20.100.172:8084"
+      aasRegistry:
+        baseUrl: "http://172.20.100.172:8082"
+      submodelRegistry:
+        baseUrl: "http://172.20.100.172:8083"
+      aasRepository:
+        baseUrl: "http://172.20.100.172:8081"
+      submodelRepository:
+        baseUrl: "http://172.20.100.172:8081"
+      conceptDescriptionRepository:
+        baseUrl: "http://172.20.100.172:8081"
+    security:
+      type: none
+
+  # The web UI's own example (its public/config/basyx-infra.yml, "Local BaSyx"): BaSyx's ports, not this stack's.
+  default-basyx:
+    name: Default
+    template: full
+    components:
+      aasDiscovery:
+        baseUrl: "http://localhost:9084"
+      aasRegistry:
+        baseUrl: "http://localhost:9082"
+        hasDiscoveryIntegration: true
+      submodelRegistry:
+        baseUrl: "http://localhost:9083"
+      aasRepository:
+        baseUrl: "http://localhost:9081"
+        hasRegistryIntegration: true
+      submodelRepository:
+        baseUrl: "http://localhost:9081"
+        hasRegistryIntegration: true
+      conceptDescriptionRepository:
+        baseUrl: "http://localhost:9081"
+      companyLookup:
+        baseUrl: "http://localhost:5080"
+    security:
+      type: none

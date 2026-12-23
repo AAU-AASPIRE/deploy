@@ -1,0 +1,19 @@
+# What each module's skills use up or fill, counted by its resource agent (aaspire-mas protocols/stock.py),
+# by the module's AAS idShort; given to the agents with --stock (compose.yaml, the service agents).
+#
+#   capacity   how many it holds; 0 (or the module left out): never runs out, a showcase that keeps running
+#   low        the call to refill (a supply) or empty (collect: true) goes out when left or free falls to it
+#   nest       a tray the robot picks from or places in slot by slot: vial-18 (12 vials, 18 mm), vial-10
+#              (21 vials, 10 mm), syringe (21 prefilled syringes), cartridge (21 cartridges); its slots the capacity
+#   skills     the skills that draw on it (one unit per run that ended well)
+#
+# While the line runs, the web UI's stock card (Live) refills, empties and changes them (the gateway's
+# POST /line/stock); an agent started again goes on from the counts it last published. Empty or full, the
+# module is Unavailable for those skills: units wait or go to a redundant module, the line goes on.
+FillingModule: {Doses:     {capacity: 20, low: 3, skills: [Filling]}}
+StopperingModule: {Stoppers:  {capacity: 7, low: 2, skills: [Stoppering]}}
+Stoppering2Module: {Stoppers:  {capacity: 7, low: 2, skills: [Stoppering]}}
+CappingModule: {Caps:      {capacity: 7, low: 2, skills: [Capping]}}
+LoadingModule: {Containers: {nest: vial-18, low: 3, skills: [Loading]}}
+UnloadingModule: {Finished:  {nest: vial-18, collect: true, low: 3, skills: [Unloading]}}
+ScrappingModule: {Rejects:   {capacity: 0, collect: true, skills: [Scrap]}}

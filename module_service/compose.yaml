@@ -1,0 +1,17 @@
+# The module service on a module's Pi, in ~/module-service (copied there by deploy's pi.py service); a
+# compose project of its own, so starting or rebuilding it never touches FORTE's (~/forte). There:
+#   docker compose up -d --build | ps | logs -f
+services:
+  module-service:
+    build: .
+    image: module-service:latest
+    container_name: module-service
+    restart: unless-stopped
+    network_mode: host                 # port 8000; FORTE's OPC UA and management ports on 127.0.0.1
+    group_add: ["${DOCKER_GID:-108}"]  # the docker group's id on the Pi (pi.py service writes it to .env)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro   # the containers' states, read only
+      - ../forte/manifest:/manifest:ro                  # the module's profiles (pi.py module)
+      - ../forte/boot:/boot:ro                          # FORTE's program (its boot file)
+      - ./data:/data                                    # the module's position
+    user: "${UID:-1000}:${GID:-1000}"

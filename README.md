@@ -1,19 +1,29 @@
 <img src=".github/icon.png" alt="" width="96" align="right">
 
 # deploy
-Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, XMPP, InfluxDB, the DMP, the state store, the web UI, the services, optionally the simulated stations) by Docker Compose, and a Raspberry Pi set up as an IEC 61499 module.
+Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, InfluxDB, the DMP, the state store, the web UI, the services, optionally the simulated stations) by Docker Compose, and a Raspberry Pi set up as an IEC 61499 module.
 
 | What | Where |
 | --- | --- |
-| The lab's AAS stack: BaSyx with MongoDB, Mosquitto, Prosody, InfluxDB, the DMP, the state store (included from `state-store`), the web UI, the skill service, the agents | `aas/compose.yaml`, `aas.py` (`up`, `status`, `rows`, `down`) |
+| The lab's AAS stack: BaSyx with MongoDB, Mosquitto, InfluxDB, the DMP, the state store (included from `state-store`), the web UI, the skill service, the agents and the gateway (the line's state, mode and commands; with `--agents`) | `aas/compose.yaml`, `aas.py` (`up`, `status`, `rows`, `down`) |
 | The simulated PackML stations (included from `station-simulator`) | `aas/stations.yaml`, `aas.py up --stations` |
+| The stack on the lab's research server (172.20.100.172): pull the repositories, build, start, check that every part answers | `lab_server.py` (on the server: `python3 ~/aaspire/deploy/lab_server.py deploy`), `aas/server.yaml` |
 | The stack as one system: the state store and its vocabulary, every mapping installed, a skill call from BaSyx through the DMP to a station with its state in the store, the web UI | `tests/test_stack.py` (`pytest tests/test_stack.py --stack --stations` on a stack that is up); nightly and on demand in CI (`.github/workflows/stack.yml`) |
 | Does the DMP compile every resource aas-model authors (aas-model's catalog through aas-camel-dmp's contract test); in CI with the stack test | `scripts/check_dmp_compiles_models.sh` (uv, Maven, JDK 25) |
 | Publish every AAS of the line (aas-model's instances, the example line, the modules on their Pis) | `publish.py` |
-| A module's Raspberry Pi: FORTE's container (installed by forte-runtime's `install.sh`), install, run the module, its log | `pi/`, `pi.py` |
+| A module's Raspberry Pi: install FORTE and its container (forte-runtime's `pi/`), run the module, its log | `pi.py` |
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
+| Jogging a linear axis by mm or steps, its points noted and its steps per mm measured with a calliper (`calibration/axis-<Module>.csv`) | `jog.py` |
+| At the robot: a robot module's status, Reset (the robot home), one skill at a time, Clear; Ctrl-C stops the module | `robotbench.py` |
+| A robot's KRL programs over the C3 Bridge: its state and what it needs before its module can run it, our programs on it, a new program put and read back, a program read back (aaspire-internal robot-workflow.md) | `krl.py` |
+| The grippers by hand through their ESP32: one opened or closed, timed | `gripper.py` |
+| Calibration: a module's processing point found with a shuttle, a robot's base from touches of a shuttle's mark, the robots' variables read (read-only) over the C3 Bridge; every value recorded in `calibration/*.csv` | `calibrate.py` |
 | Docker's own networks out of the lab network (172.20.0.0/15) | `docker_pools.py` (`pi.py pools` on a Pi) |
-| The modules run in Python (modpy) on a Pi | `modpy/` |
+| The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
+| A module's own service on its Pi: its AAS profiles, its position, its health (containers, program, module state, the Pi), HTTP on port 8000 | `module_service/`, `pi.py service` |
+| The registration from the switch: each module's service (found by its mDNS announcement or a scan), its port and so its place around the table (`places.yaml`), written to the module and its AAS; a robot module's place is fixed, where its robot stands (`places.yaml` `fixed`). With `--aas` it keeps the modules' AASs in step, keyed by their assets: published from their manifests, marked connected or disconnected, removed only after a week away; on the lab server it runs as the stack's `registration` container (`aas/server.yaml`) | `register.py`, `reconcile.py` |
+| The modules run in Python (modpy) on a Pi | `modpy/compose.yaml` |
+| The robot modules (Loading, Unloading, Scrapping) on the research server: one modpy for the three KUKAs over the C3 Bridge, OPC UA on 4840, their module service on 172.20.100.172:8000 (`/modules/<Module>/`) | `modpy/robots.compose.yaml` |
 
 ```powershell
 python aas.py up                                                     # the stack on this computer
@@ -22,6 +32,9 @@ python -m pytest tests/test_stack.py --stack --stations              # the stack
 python publish.py                                                    # every AAS, created or replaced
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
+python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service (its image built here)
+python register.py --watch 5                                         # place the modules by their switch ports
+docker compose -f deploy/modpy/robots.compose.yaml up -d --build    # on the server, in ~/aaspire: the robot modules
 ```
 
 The tools find the other repositories beside this one (`AAU-AASPIRE/<repo>`): the line's specs in

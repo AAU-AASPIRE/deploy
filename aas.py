@@ -16,7 +16,8 @@ InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, neve
 series, and execution, the controller's trace),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
-at http://localhost:8095/orders and XMPP on 5222, with --orders the order manager at http://localhost:8096.
+at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd) and the line's gateway on 8096; with
+--orders the order manager at http://localhost:8097.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
@@ -27,7 +28,6 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -54,25 +54,6 @@ def compose(*args: str, stations: bool = False) -> None:
     subprocess.run(["docker", "compose", *files, *args], check=True)
 
 
-def agents_secret() -> str:
-    """The secret the agents' XMPP passwords are made from, as lineagents takes it on this computer
-    (lineagents.manager.agents_secret: LINEAGENTS_SECRET, else ~/.lineagents-secret), so that agents
-    run here and in the stack's container log in to the same accounts."""
-    if os.environ.get("LINEAGENTS_SECRET"):
-        return os.environ["LINEAGENTS_SECRET"]
-    kept = Path.home() / ".lineagents-secret"
-    if not kept.exists():
-        kept.write_text(secrets.token_urlsafe(32), encoding="utf-8")
-    return kept.read_text(encoding="utf-8").strip()
-
-
-def keep(name: str, value: str) -> None:
-    """Add ``name=value`` to the stack's .env unless it has the name already."""
-    lines = ENV.read_text(encoding="utf-8").splitlines()
-    if not any(line.startswith(f"{name}=") for line in lines):
-        ENV.write_text("\n".join([*lines, f"{name}={value}"]) + "\n", encoding="utf-8")
-
-
 def secret(name: str) -> str:
     for line in ENV.read_text(encoding="utf-8").splitlines():
         key, _, value = line.partition("=")
@@ -87,7 +68,6 @@ def up(args) -> None:
         ENV.write_text(f"INFLUX_PASSWORD={secrets.token_urlsafe(18)}\nINFLUX_TOKEN={secrets.token_urlsafe(32)}\n",
                        encoding="utf-8")
         print(f"Wrote new secrets to {ENV}")
-    keep("LINEAGENTS_SECRET", agents_secret())
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
                 *(["--profile", "orders"] if args.orders else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
