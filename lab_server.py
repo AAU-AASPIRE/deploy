@@ -63,6 +63,8 @@ REPOS = [
     ("iec61499-mgmt-py", f"{ORG}/iec61499-mgmt-py", "main"),          # the services' image (services.Dockerfile)
     ("aaspire-tools", f"{ORG}/aaspire-tools", "main"),
     ("aaspire-mas", f"{ORG}/aaspire-mas", "main"),
+    # Its simulated table, in the services' image; the branch with the planner the agents use, not yet in main.
+    ("planar-controller", f"{ORG}/planar-controller", "planner-queue-idle-orientation"),
     ("aseptic-line", f"{ORG}/aseptic-line", "main"),                  # the modules' specs
 ]
 
