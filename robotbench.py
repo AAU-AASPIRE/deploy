@@ -81,7 +81,12 @@ def reset(bench, args):
     if bench.state() not in ("Stopped", "Idle"):
         sys.exit(f"Reset only from Stopped (it is {bench.state()}): clear an aborted module first")
     if bench.call("Module/Reset")[0]:
-        state = bench.wait_state({"Idle", "Aborted", "Stopped"}, args.limit)
+        try:
+            state = bench.wait_state({"Idle", "Aborted", "Stopped"}, args.limit)
+        except KeyboardInterrupt:
+            print("\nCtrl-C: Stop (the robot finishes its job)")
+            bench.call("Module/Stop")
+            raise
         print("OK: Idle, the robot home" if state == "Idle" else f"not Idle: {state}")
 
 

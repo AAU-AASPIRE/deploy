@@ -31,6 +31,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 import urllib.request
 
 ROBOTS = {   # the C3 Bridge of each KUKA (aaspire-internal lab-network.md)
@@ -40,6 +41,8 @@ ROBOTS = {   # the C3 Bridge of each KUKA (aaspire-internal lab-network.md)
 }
 SERVER = "172.20.100.172"          # the research server, where the robot modules' service is
 JOG_LIMIT = 20.0                   # mm, one jog step at most
+ENDED = (3, 4, 5)                  # a skill's Succeeded, Failed, Aborted
+MOVE_LIMIT = 60.0                  # s, a move of the shuttle: longer than any on the table
 NS = "urn:aau:smartproductionlab:planar"
 
 
@@ -188,12 +191,15 @@ async def _shuttle(url: str, xbot: int, moves, session: str = "calibrate") -> tu
                     # last move's Succeeded is not taken for this one's, then for it to end
                     state_node = await node(f"PlanarShuttle{xbot}", "Skills", "MoveToPosition", "State")
                     for _ in range(40):
-                        if await state_node.read_value() not in (3, 4):
+                        if await state_node.read_value() not in ENDED:
                             break
                         await asyncio.sleep(0.025)
-                    while (state := await state_node.read_value()) not in (3, 4):
+                    waited = time.monotonic() + MOVE_LIMIT
+                    while (state := await state_node.read_value()) not in ENDED:
+                        if time.monotonic() > waited:
+                            raise SystemExit(f"shuttle {xbot}'s move has not ended in {MOVE_LIMIT:.0f} s: look at the table")
                         await asyncio.sleep(0.05)
-                    if state == 4:
+                    if state != 3:
                         print("the move failed:", await (await node(f"PlanarShuttle{xbot}", "Skills", "MoveToPosition", "ErrorID")).read_value())
                 at = await pose()
                 target = gen.send(at)

@@ -180,16 +180,20 @@ def main(argv=None) -> int:
             pins.enable(True)
             time.sleep(0.05)
             print(f"hardware PWM on GPIO{args.step}: {hz:g} steps a second for {seconds:g} s, Enable {level}")
-            pwm.run(True)
-            time.sleep(seconds)
-            pwm.run(False)
+            try:
+                pwm.run(True)
+                time.sleep(seconds)
+            finally:                                      # Ctrl-C too: the channel goes on by itself otherwise
+                pwm.run(False)
         else:
             pwm = HardwarePwm(20_000_000)                # 50 a second: slow enough to count here
 
             def two_seconds():
-                pwm.run(True)
-                time.sleep(2.0)
-                pwm.run(False)
+                try:
+                    pwm.run(True)
+                    time.sleep(2.0)
+                finally:
+                    pwm.run(False)
             return counted(args, two_seconds, 100)
     finally:
         pins.release()
