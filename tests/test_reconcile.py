@@ -162,6 +162,17 @@ def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, ma
     assert made().run([], {}, now=1100.0) == []                        # once
 
 
+def test_a_module_that_answers_without_its_manifest_is_not_away(line, manifest, monkeypatch):
+    server, made, _ = line
+    made().run([plugged()], {0: manifest}, now=1000.0)
+    assert made().run([plugged()], {0: None}, now=1000.0 + GRACE) == []                 # its /aas did not answer
+    server.held["shells"].clear()                                                       # to be published again
+    monkeypatch.setattr(server, "publish", lambda env: (_ for _ in ()).throw(RuntimeError("HTTP 500")))
+    assert made().run([plugged()], {0: manifest}, now=1000.0 + 2 * GRACE) == []          # not written this time
+    assert server.registration()["Connected"] == "true"
+    assert made().run([], {}, now=1000.0 + 3 * GRACE)[0]["done"] == ["disconnected"]    # gone since
+
+
 def test_a_module_back_is_connected_again_as_the_same_module(line, manifest):
     server, made, _ = line
     made().run([plugged()], {0: manifest}, now=1000.0)

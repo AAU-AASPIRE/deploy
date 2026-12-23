@@ -101,15 +101,18 @@ class Reconciler:
             by_asset[(shell.get("assetInformation") or {}).get("globalAssetId")].append(shell)
         held = {shell["id"] for shell in shells}
         events, seen = [], set()
+        silent = set()              # hosts that answer, but whose AASs could not be read or written this time
         for i, m in enumerate(found):
             manifest = manifests.get(i)
             if not (isinstance(manifest, dict) and manifest.get("profiles")):
                 m["aas"] = "no manifest"
+                silent.add(m.get("host"))
                 continue
             try:
                 event = self.connected(m, manifest, by_asset, held, now)
             except (RuntimeError, OSError, KeyError, TypeError, ValueError) as error:
                 m["aas"] = f"failed: {error}"
+                silent.add(m.get("host"))
                 continue
             seen.add(event["asset"])
             m["aas"] = ", ".join(event["done"]) or "up to date"
@@ -117,6 +120,9 @@ class Reconciler:
                 events.append(event)
         for asset, entry in list(self.ledger.assets.items()):
             if asset in seen:
+                continue
+            if entry.get("connected") and entry.get("host") in silent:
+                entry["seen"] = now                             # it is there: only a module that is gone is away
                 continue
             if entry.get("connected") and now - entry["seen"] >= self.grace:
                 events.append(self.disconnected(asset, entry, now))
