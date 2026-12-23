@@ -20,8 +20,9 @@ ports:
 # The robot modules stand where their robots are bolted, whatever switch port the research server that runs them
 # is on: each module's base is its robot's base (KUKA's $ROBROOT), the middle of its corner plate, turned 90° from the
 # table's axes: the plates stand square to the table's slots, X towards the table (the web UI's robots.ts; not
-# measured yet). KUKA5 (the scrapping module) is not placed until it stands at
-# the table.
+# measured yet). KUKA5 (the user, 23 Dec) stands between N3 and E4 and takes its vials over the corner's flyway, which a
+# module at either of these two places would need too: neither is wired now.
 fixed:
   Loading:   {robot: KUKA1, pose: {x: -125.0, y: -125.0, yaw: 90.0}}   # bottom left corner, the infeed
   Unloading: {robot: KUKA4, pose: {x: 845.0, y: -125.0, yaw: 90.0}}    # bottom right corner, the outfeed
+  Scrapping: {robot: KUKA5, pose: {x: 845.0, y: 1085.0, yaw: -90.0}}   # top right corner, the scrap bin
