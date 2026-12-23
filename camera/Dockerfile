@@ -3,7 +3,7 @@
 # side (AAU-AASPIRE):
 #   docker build -f deploy/camera/Dockerfile -t camera-service .
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "pydantic>=2.9,<3" "pyyaml>=6,<7" "pillow>=10,<13" "numpy>=1.26,<3" "opencv-python-headless>=4.9,<5"
+RUN pip install --no-cache-dir "pydantic>=2.9,<3" "pyyaml>=6,<7" "pillow>=10,<13" "opencv-python-headless>=4.9,<5"
 WORKDIR /camera
 COPY aaspire-tools/modgen modgen
 COPY aaspire-tools/modpy modpy

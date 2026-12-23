@@ -270,7 +270,6 @@ def camera(args):
               f'"$(getent group video | cut -d: -f3)" {args.target}; }} > .env && docker compose up -d --force-recreate && '
               "docker compose ps", stdin="".join(f"{n}={v}\n" for n, v in keys.items()))
     print(f"camera service: http://{args.host}:8001/health, the live picture http://{args.host}:8001/stream.mjpg")
-    print(f"teach it a good vial in front of the camera: curl -X POST http://{args.host}:8001/teach")
 
 
 def ship_image(args, context: Path, image: str, dockerfile: Path | None = None):

@@ -15,7 +15,7 @@ services:
     device_cgroup_rules: ["c 81:* rmw"]
     volumes:
       - /dev:/dev
-      - ./data:/data                   # the taught image, the last image's number, images still to be sent
+      - ./data:/data                   # the last image's number, images still to be sent
     environment:
       IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-}
       IMAGE_STORE_SECRET: ${IMAGE_STORE_SECRET:-}
