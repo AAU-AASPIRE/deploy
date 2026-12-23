@@ -30,10 +30,22 @@ def test_the_env_keeps_its_secrets_and_gets_the_servers_address(tmp_path, monkey
     monkeypatch.setattr(aas, "ENV", env)
     lab_server.environment("172.20.100.172")
     first = env.read_text().splitlines()
-    assert [line.split("=")[0] for line in first] == ["INFLUX_PASSWORD", "INFLUX_TOKEN", "PUBLIC_HOST", "MQTT_ADDRESS"]
+    names = ["INFLUX_PASSWORD", "INFLUX_TOKEN", "IMAGE_STORE_KEY", "IMAGE_STORE_SECRET", "PUBLIC_HOST", "MQTT_ADDRESS"]
+    assert [line.split("=")[0] for line in first] == names
     lab_server.environment("172.20.100.173")
     again = env.read_text().splitlines()
-    assert again[:2] == first[:2] and again[2:] == ["PUBLIC_HOST=172.20.100.173", "MQTT_ADDRESS=172.20.100.173"]
+    assert again[:4] == first[:4] and again[4:] == ["PUBLIC_HOST=172.20.100.173", "MQTT_ADDRESS=172.20.100.173"]
+
+
+def test_an_env_from_before_the_image_store_gets_its_key_and_keeps_the_rest(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("INFLUX_PASSWORD=a\nINFLUX_TOKEN=b\nOTHER=c\n")
+    monkeypatch.setattr(aas, "ENV", env)
+    monkeypatch.setattr(aas, "compose", lambda *args, **options: None)
+    aas.up(type("Args", (), {"agents": False, "stations": False, "camera": False}))
+    lines = env.read_text().splitlines()
+    assert lines[:3] == ["INFLUX_PASSWORD=a", "INFLUX_TOKEN=b", "OTHER=c"] and lines[3] == "IMAGE_STORE_KEY=camera"
+    assert lines[4].startswith("IMAGE_STORE_SECRET=") and len(lines) == 5
 
 
 @pytest.fixture

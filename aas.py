@@ -1,4 +1,4 @@
-"""The lab's AAS stack on this computer (aas/compose.yaml): BaSyx, the DMP, InfluxDB, the state store, the skill service.
+"""The lab's AAS stack on this computer (aas/compose.yaml): BaSyx, the DMP, InfluxDB, the image store, the state store, the skill service.
 
     python aas.py up          # write the secrets to aas/.env if there are none, start it all
     python aas.py up --agents # ... with the line's agents (the multi-agent orchestrator)
@@ -12,6 +12,7 @@
 
 Web UI http://localhost:3000, AAS environment http://localhost:8081, DMP http://localhost:8085,
 InfluxDB http://localhost:8086 (user admin; password and token in aas/.env, never committed),
+the inspection images http://localhost:8333/inspection/... (S3; the cameras' key in aas/.env),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
 at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd).
@@ -56,12 +57,23 @@ def secret(name: str) -> str:
     sys.exit(f"{name} is not in {ENV}: run deploy/aas.py up")
 
 
+def with_secrets(lines: list[str]) -> list[str]:
+    """.env's lines with the secrets it does not have yet made up: InfluxDB's, and the key the cameras send their
+    images to the image store with (since 23 Dec: added to a .env from before)."""
+    have = {line.partition("=")[0] for line in lines}
+    made = {"INFLUX_PASSWORD": lambda: secrets.token_urlsafe(18), "INFLUX_TOKEN": lambda: secrets.token_urlsafe(32),
+            "IMAGE_STORE_KEY": lambda: "camera", "IMAGE_STORE_SECRET": lambda: secrets.token_urlsafe(32)}
+    new = [f"{name}={make()}" for name, make in made.items() if name not in have]
+    if new:
+        print(f"Wrote new secrets to {ENV}: {', '.join(line.partition('=')[0] for line in new)}")
+    return [*lines, *new]
+
+
 def up(args) -> None:
-    """Start the stack; the first time, make up InfluxDB's password and token."""
-    if not ENV.exists():
-        ENV.write_text(f"INFLUX_PASSWORD={secrets.token_urlsafe(18)}\nINFLUX_TOKEN={secrets.token_urlsafe(32)}\n",
-                       encoding="utf-8")
-        print(f"Wrote new secrets to {ENV}")
+    """Start the stack; the first time, make up its secrets."""
+    lines = ENV.read_text(encoding="utf-8").splitlines() if ENV.exists() else []
+    if (now := with_secrets(lines)) != lines:
+        ENV.write_text("\n".join(now) + "\n", encoding="utf-8")
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
 

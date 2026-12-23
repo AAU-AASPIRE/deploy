@@ -8,6 +8,7 @@ services:
   mosquitto: {restart: unless-stopped}
   aas-environment: {restart: unless-stopped}
   influxdb: {restart: unless-stopped}
+  image-store: {restart: unless-stopped}
   dmp: {restart: unless-stopped}
   aas-web-ui:
     restart: unless-stopped

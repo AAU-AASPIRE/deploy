@@ -74,6 +74,7 @@ CHECKS = [
     ("AAS discovery", "http://localhost:8084/lookup/shells", {200}),
     ("DMP", "http://localhost:8085/health", {200}),
     ("InfluxDB", "http://localhost:8086/ping", {204}),
+    ("Image store", "http://localhost:8333/healthz", {200}),
     ("State store", "http://localhost:7878/", {200}),
     ("Web UI", "http://localhost:3000/", {200}),
     ("Skill service", "http://localhost:8090/health", {200}),
@@ -137,11 +138,7 @@ def environment(host: str) -> None:
     import aas
     env = aas.ENV
     lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
-    if not any(line.startswith("INFLUX_TOKEN=") for line in lines):
-        import secrets
-        lines += [f"INFLUX_PASSWORD={secrets.token_urlsafe(18)}", f"INFLUX_TOKEN={secrets.token_urlsafe(32)}"]
-        print(f"Wrote new secrets to {env}")
-    lines = [line for line in lines if not line.startswith(("PUBLIC_HOST=", "MQTT_ADDRESS="))]
+    lines = [line for line in aas.with_secrets(lines) if not line.startswith(("PUBLIC_HOST=", "MQTT_ADDRESS="))]
     lines += [f"PUBLIC_HOST={host}", f"MQTT_ADDRESS={host}"]
     env.write_text("\n".join(lines) + "\n", encoding="utf-8")
     os.chmod(env, 0o600)
