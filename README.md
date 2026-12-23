@@ -22,6 +22,8 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | The lab switch's host table: which port each MAC, and each module, is on (SwOS, digest login) | `switch.py` |
 | A module's own service on its Pi: its AAS profiles, its position, its health (containers, program, module state, the Pi), HTTP on port 8000 | `module_service/`, `pi.py service` |
 | The registration from the switch: each module's service (found by its mDNS announcement or a scan), its port and so its place around the table (`places.yaml`), written to the module and its AAS; a robot module's place is fixed, where its robot stands (`places.yaml` `fixed`). With `--aas` it keeps the modules' AASs in step, keyed by their assets: published from their manifests, marked connected or disconnected, removed only after a week away; on the lab server it runs as the stack's `registration` container (`aas/server.yaml`) | `register.py`, `reconcile.py` |
+| The camera service of the inspection module, beside FORTE on its Pi: takes and judges the image, FORTE reads the verdict over Modbus on the Pi itself, the image goes to the image store by HTTP; port 8001 | `camera/`, `pi.py camera` |
+| The image store (SeaweedFS, S3 over HTTP, port 8333, bucket `inspection`): anyone in the lab reads an image by its address, only the camera's key writes | `image-store` in `aas/compose.yaml`; its key is made into `aas/.env` |
 | The modules run in Python (modpy) on a Pi | `modpy/compose.yaml` |
 | The robot modules (Loading, Unloading, Scrapping) on the research server: one modpy for the three KUKAs over the C3 Bridge, OPC UA on 4840, their module service on 172.20.100.172:8000 (`/modules/<Module>/`) | `modpy/robots.compose.yaml` |
 
@@ -33,6 +35,7 @@ python publish.py                                                    # every AAS
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
 python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service (its image built here)
+python pi.py camera --keys-from admin@172.20.100.172                 # the inspection module's camera; the store's key read from the server
 python register.py --watch 5                                         # place the modules by their switch ports
 docker compose -f deploy/modpy/robots.compose.yaml up -d --build    # on the server, in ~/aaspire: the robot modules
 ```

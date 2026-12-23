@@ -1,0 +1,22 @@
+# The camera service on the inspection module's Pi, in ~/camera (copied there by pi.py camera); a compose project of
+# its own beside FORTE's (~/forte) and the module service's (~/module-service). There:
+#   docker compose up -d | ps | logs -f
+# FORTE reads the camera's points over Modbus on 127.0.0.1:1509; http://<Pi>:8001/health, /snapshot.jpg, /stream.mjpg.
+services:
+  camera:
+    image: camera-service:latest
+    container_name: camera
+    restart: unless-stopped
+    init: true                         # stops when it is told to
+    network_mode: host                 # the image store on the lab network; FORTE on 127.0.0.1
+    user: "${UID:-1000}:${GID:-1000}"
+    group_add: ["${VIDEO_GID:-44}"]    # the video group's id on the Pi (pi.py camera writes it to .env)
+    # The video devices (major 81) as they come and go: a camera unplugged and plugged in again is found again.
+    device_cgroup_rules: ["c 81:* rmw"]
+    volumes:
+      - /dev:/dev
+      - ./data:/data                   # the taught image, the last image's number, images still to be sent
+    environment:
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-}
+      IMAGE_STORE_SECRET: ${IMAGE_STORE_SECRET:-}
+    command: ["specs/inspection.yaml", "--data", "/data", "--target", "${TARGET:-pi}"]

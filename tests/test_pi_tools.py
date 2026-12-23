@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bench as bench_module  # noqa: E402
+import pi  # noqa: E402
 from bench import Axis, Bench  # noqa: E402
 from modgen import SPECS, load  # noqa: E402
 from pi import ONBOARD_LED, blink_commands  # noqa: E402
@@ -99,3 +100,23 @@ def test_an_ssh_that_fails_is_said_and_does_not_hide_the_abort(monkeypatch, caps
     monkeypatch.setattr(made, "ssh", late)
     made.pwm_off("a test")
     assert "USE THE EMERGENCY STOP" in capsys.readouterr().out
+
+
+def test_the_camera_services_key_is_read_from_the_stacks_env_and_never_printed(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(pi, "TOOLS", tmp_path)
+    for name in ("IMAGE_STORE_KEY", "IMAGE_STORE_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(SystemExit, match="start its stack first"):
+        pi.image_store_keys(None)
+    (tmp_path / "aas").mkdir()
+    (tmp_path / "aas" / ".env").write_text("INFLUX_TOKEN=x\nIMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=a=b\n")
+    keys = pi.image_store_keys(None)
+    assert keys == {"IMAGE_STORE_KEY": "camera", "IMAGE_STORE_SECRET": "a=b"}
+
+    ran = []
+    monkeypatch.setattr(pi.subprocess, "run", lambda command, **options: ran.append((command, options.get("input"))))
+    monkeypatch.setattr(pi, "ship_image", lambda *args: ran.append((["ship", args[2]], None)))
+    pi.camera(type("Args", (), {"keys_from": None, "host": "inspection-module", "user": "admin", "target": "pi"}))
+    command, given = ran[-1]
+    assert given == b"IMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=a=b\n"
+    assert not any("a=b" in part for c, _ in ran for part in c) and "a=b" not in capsys.readouterr().out
