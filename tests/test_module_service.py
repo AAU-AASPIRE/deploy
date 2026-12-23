@@ -105,6 +105,21 @@ def test_what_makes_a_module_degraded_or_down(pi, change, status, problem):
     assert found["status"] == status and problem in found["problems"]
 
 
+def test_an_inspection_module_says_what_its_camera_service_says(pi, monkeypatch):
+    pi["containers"].append({**RUNNING[0], "name": "camera"})
+    said = [["SideCamera: no image from the camera 0"], []]
+
+    async def camera():
+        return [f"camera {p}" for p in said[0]]
+    monkeypatch.setattr(service, "CAMERA", "http://127.0.0.1:1/health")
+    found = health(TestClient(service.app))
+    assert found["status"] == "degraded" and found["problems"] == ["the camera service does not answer"]
+    monkeypatch.setattr(service, "camera", camera)
+    assert health(TestClient(service.app))["problems"] == ["camera SideCamera: no image from the camera 0"]
+    said.pop(0)
+    assert health(TestClient(service.app))["status"] == "ok"
+
+
 @pytest.mark.parametrize("state", ["Stopped", "Stopping", "Idle", "Execute"])
 def test_a_module_stopped_or_running_is_ok(pi, state):
     pi["module"].update(state=state)
