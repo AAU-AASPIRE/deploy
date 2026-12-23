@@ -8,6 +8,7 @@
     python pi.py module --spec cell/modules/stoppering.yaml --print   # show the boot file
     python pi.py log
     python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
+    python pi.py camera                   # the inspection module's camera service (camera/), beside FORTE, on port 8001
     python pi.py pools                    # Docker's own networks out of the lab network (172.20.0.0/15)
 
 The Pi's address and login are the ``pi`` target's ``host`` and ``user`` in the module spec
@@ -54,6 +55,8 @@ SPEC = SPECS / "filling.yaml"
 FORTE = ROOT / "forte-runtime" / "fbe" / "build" / "modules-pi" / "output" / "bin" / "forte"
 DOCKER = ROOT / "forte-runtime" / "pi"   # FORTE's container: Dockerfile, compose.yaml, .dockerignore
 SERVICE = TOOLS / "module_service"       # the module service: service.py, Dockerfile, compose.yaml
+CAMERA = TOOLS / "camera"                # the camera service: Dockerfile, compose.yaml
+INSPECTION = SPECS / "inspection.yaml"   # the module that has it
 GPIOCHIP = "eclipse4diac::io::gpiochip::GPIOChip"
 PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
@@ -238,10 +241,42 @@ def service(args):
     print(f"module service: http://{args.host}:8000/health")
 
 
-def ship_image(args, context: Path, image: str):
+def image_store_keys(login: str | None) -> dict[str, str]:
+    """The key a camera sends its images to the image store with: the environment's, else from the stack's aas/.env,
+    this computer's or (``login``: user@host) the lab server's, read over SSH. Never printed."""
+    names = ("IMAGE_STORE_KEY", "IMAGE_STORE_SECRET")
+    if all(os.environ.get(n) for n in names):
+        return {n: os.environ[n] for n in names}
+    if login:
+        text = subprocess.run(["ssh", login, "cat aaspire/deploy/aas/.env"], capture_output=True, text=True, check=True).stdout
+    else:
+        env = TOOLS / "aas" / ".env"
+        text = env.read_text(encoding="utf-8") if env.exists() else ""
+    found = {n: v for n, _, v in (line.partition("=") for line in text.splitlines()) if n in names}
+    if len(found) != len(names):
+        sys.exit(f"No key for the image store in {login + chr(39) + 's' if login else 'this computer' + chr(39) + 's'} "
+                 "aas/.env: start its stack first (aas.py up, lab_server.py deploy)")
+    return found
+
+
+def camera(args):
+    """The camera service in ~/camera on the Pi (a compose project of its own), its image built here for arm64."""
+    keys = image_store_keys(args.keys_from)
+    ssh(args, "mkdir -p ~/camera/data")
+    subprocess.run(["scp", "-q", str(CAMERA / "compose.yaml"), f"{args.user}@{args.host}:camera/"], check=True)
+    ship_image(args, ROOT, "camera-service:latest", CAMERA / "Dockerfile")
+    # The key comes in on stdin, so that no command line holds it; .env is the login's only.
+    ssh(args, 'umask 077 && cd ~/camera && { cat; printf "UID=%s\nGID=%s\nVIDEO_GID=%s\nTARGET=%s\n" "$(id -u)" "$(id -g)" '
+              f'"$(getent group video | cut -d: -f3)" {args.target}; }} > .env && docker compose up -d --force-recreate && '
+              "docker compose ps", stdin="".join(f"{n}={v}\n" for n, v in keys.items()))
+    print(f"camera service: http://{args.host}:8001/health, the live picture http://{args.host}:8001/stream.mjpg")
+
+
+def ship_image(args, context: Path, image: str, dockerfile: Path | None = None):
     """Build ``image`` from ``context`` here for the Pi (linux/arm64, Docker's emulation; the first build takes
     minutes, later ones come from the cache) and load it into the Pi's Docker."""
-    subprocess.run(["docker", "buildx", "build", "--platform", "linux/arm64", "-t", image, "--load", str(context)],
+    subprocess.run(["docker", "buildx", "build", "--platform", "linux/arm64", "-t", image, "--load",
+                    *(["-f", str(dockerfile)] if dockerfile else []), str(context)],
                    check=True)
     print(f"[{args.host}] docker load < {image}")
     saved = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE)
@@ -275,10 +310,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fn in [("install", install), ("blink", blink), ("module", module), ("log", log),
-                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service)]:
+                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service), ("camera", camera)]:
         sub = commands.add_parser(name)
         sub.set_defaults(fn=fn)
-        sub.add_argument("--spec", default=str(SPEC), help="Module spec (its target names the Pi)")
+        sub.add_argument("--spec", default=str(INSPECTION if name == "camera" else SPEC), help="Module spec (its target names the Pi)")
         sub.add_argument("--target", default="pi", help="Target in the module spec")
         sub.add_argument("--host", help="Default: the target's host in the module spec")
         sub.add_argument("--user", help="SSH login; default: the target's user in the module spec")
@@ -294,6 +329,9 @@ def main():
         if name == "service":
             sub.add_argument("--build-on-pi", action="store_true",
                              help="build the image on the Pi (it needs to reach PyPI) instead of here")
+        if name == "camera":
+            sub.add_argument("--keys-from", metavar="USER@HOST", help="the computer whose stack keeps the images (the lab "
+                             "server), to read its key from; default: this computer's aas/.env")
         if name in ("blink", "module"):
             sub.add_argument("--print", action="store_true", help="Print the boot file, send nothing")
         if name == "log":

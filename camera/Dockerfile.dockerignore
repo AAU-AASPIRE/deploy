@@ -1,0 +1,5 @@
+*
+!aaspire-tools/modgen
+!aaspire-tools/modpy
+!aseptic-line/cell/modules/inspection.yaml
+**/__pycache__

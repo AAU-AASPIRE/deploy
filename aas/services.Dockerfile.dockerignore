@@ -17,6 +17,7 @@
 !aaspire-mas/aaspire_mas
 !aaspire-mas/pyproject.toml
 !aaspire-mas/README.md
+!planar-controller/planar
 !ontologies
 !aseptic-line/cell/modules
 **/__pycache__

@@ -183,6 +183,39 @@ services:
       timeout: 2s
       retries: 20
 
+  # The images the inspection modules' cameras judge by: SeaweedFS, an S3 store (bucket inspection). A camera
+  # service writes them with the key in .env; anybody on the lab network reads one by its address, which the
+  # vial's own AAS holds (a File) and the module's AAS says (its HTTP interface). Nothing is listed or changed without the key.
+  # The disk keeps 5 GiB free: then no more images are taken, and the camera service keeps its own until there is room.
+  image-store:
+    image: chrislusf/seaweedfs:4.59
+    container_name: lab-image-store
+    ports:
+      - "8333:8333"
+    environment:
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-}
+      IMAGE_STORE_SECRET: ${IMAGE_STORE_SECRET:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        [ -n "$$IMAGE_STORE_SECRET" ] || { echo "no key for the image store: run deploy/aas.py up, which writes it to .env"; exit 1; }
+        umask 077
+        printf '{"identities": [
+          {"name": "anonymous", "actions": ["Read:inspection"]},
+          {"name": "camera", "credentials": [{"accessKey": "%s", "secretKey": "%s"}],
+           "actions": ["Admin:inspection", "Read:inspection", "List:inspection", "Write:inspection"]}]}' \
+          "$$IMAGE_STORE_KEY" "$$IMAGE_STORE_SECRET" > /tmp/s3.json
+        exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1000 -volume.max=0 \
+          -volume.minFreeSpace=5GiB -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    volumes:
+      - image-store:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 30
+
   # The data-mapping processor (aas-camel-dmp): its routes are the AIMCs of the AASs. Named dmp,
   # because the delegation URLs aas-model writes name http://dmp:8080.
   dmp:
@@ -385,5 +418,6 @@ services:
 volumes:
   influxdb-data:
   influxdb-config:
+  image-store:
   skill-registry:
   aas-data:
