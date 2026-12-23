@@ -1,4 +1,4 @@
-"""FORTE's pwmsysfs module (runtime/forte-patches) on the Raspberry Pi binary, run under arm64
+"""FORTE's pwmsysfs module (forte-runtime/forte-patches) on the Raspberry Pi binary, run under arm64
 emulation in Docker against a fake /sys/class/pwm tree: a PWMChip configures the channel and a QW
 sets the duty cycle; so does an IO_AO whose address names the channel (it sets it up itself).
 
