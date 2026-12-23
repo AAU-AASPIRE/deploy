@@ -15,11 +15,11 @@ RUN pip install --no-cache-dir "pydantic>=2.9,<3" "defusedxml>=0.7,<1" "pyyaml>=
 COPY iec61499-mgmt-py iec61499-mgmt-py
 COPY aaspire-tools aaspire-tools
 COPY aaspire-mas aaspire-mas
-# Beside the agents, where they look for it: the simulated table on which the gateway tries a line of the web UI's simulation.
+# Beside the agents, where they look for it: the simulated table and the planner that the simulation service runs lines on.
 COPY planar-controller/planar planar-controller/planar
 RUN for r in iec61499-mgmt-py aaspire-tools aaspire-mas; do \
         pip install --no-cache-dir --no-deps -e "./$r" || exit 1; done
 COPY ontologies ontologies
 COPY aseptic-line/cell/modules aseptic-line/cell/modules
-# The skill service, and the agents' orders over HTTP (POST /orders).
-EXPOSE 8090 8095
+# The skill service, the agents' orders over HTTP (POST /orders), and the simulation service.
+EXPOSE 8090 8095 8097

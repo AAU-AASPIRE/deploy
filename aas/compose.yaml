@@ -377,6 +377,19 @@ services:
       zenohd:
         condition: service_started
 
+  # The web UI's simulation (Production, Simulation) run on the agents' own code and the planar controller's planner,
+  # in simulated time (python -m aaspire_mas.simulation). It joins no router and reaches no module, so it needs no
+  # profile and no other service. The rest of the stack goes first when the processor is short.
+  simulation:
+    image: lab-services:1.0
+    pull_policy: never            # built for skill-service
+    container_name: lab-simulation
+    ports:
+      - "8097:8097"      # GET /simulate, POST /simulate/runs
+    command: ["python", "-m", "aaspire_mas.simulation", "--http", "8097"]
+    cpu_shares: 128               # of 1024 as the others have
+    restart: unless-stopped
+
 volumes:
   influxdb-data:
   influxdb-config:

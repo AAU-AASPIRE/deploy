@@ -80,6 +80,7 @@ CHECKS = [
     ("State store", "http://localhost:7878/", {200}),
     ("Web UI", "http://localhost:3000/", {200}),
     ("Skill service", "http://localhost:8090/health", {200}),
+    ("Simulation", "http://localhost:8097/simulate", {200}),
     ("Zenoh router", "tcp://localhost:7447", None),
     ("MQTT broker", "tcp://HOST:1883", None),          # on the lab address only (compose.yaml)
     ("MQTT over WebSockets", "tcp://HOST:9001", None),
