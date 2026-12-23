@@ -6,10 +6,10 @@ On the server, the first time:
     git clone https://github.com/AAU-AASPIRE/deploy ~/aaspire/deploy
     python3 ~/aaspire/deploy/lab_server.py deploy
 
-Then, on the server or from a development PC:
+Then, from a development PC over SSH, or on the server without the ssh:
 
     ssh matrix-research-svr-usr@172.20.100.172 python3 aaspire/deploy/lab_server.py deploy
-    python3 lab_server.py deploy          # pull, build, start, check (the default)
+    python3 lab_server.py deploy          # on the server: pull, build, start, check (the default)
     python3 lab_server.py deploy --agents # ... with the line's agents: they bring every module they find to
                                           # Execute at their start (a Reset homes its axis): only with the go
                                           # of whoever is at the line
@@ -19,11 +19,13 @@ Then, on the server or from a development PC:
 
 The repositories are cloned side by side in ~/aaspire (the folder this one is in), as on a PC, each at the branch
 the stack is built from (REPOS). They are the server's copies, never edited there: a pull resets each one to its
-remote branch, so what runs is what is pushed. When this repository itself changed, the new lab_server.py goes on.
+remote branch, so what runs is what is pushed. So deploy, pull and down run on the server only (SERVER; ``--here``
+for another computer that is to run the stack), and a pull stops before it touches anything when a repository has
+changes or commits that are not pushed. When this repository itself changed, the new lab_server.py goes on.
 
 The stack is aas/compose.yaml (aas.py's, the same as on a PC) with aas/server.yaml on top (restart policies), the
-agents' profile only with ``--agents`` (a deploy without it removes their container), and PUBLIC_HOST in aas/.env: the address the descriptors and the web UI give out, the server's
-own on the lab network, and MQTT_ADDRESS, the address the broker listens on (the lab address only: a
+agents' profile only with ``--agents`` (a deploy without it removes their containers), and PUBLIC_HOST in
+aas/.env: the address the descriptors and the web UI give out, the server's own on the lab network, and MQTT_ADDRESS, the address the broker listens on (the lab address only: a
 Mosquitto of the server's own holds 127.0.0.1:1883). aas/.env also holds InfluxDB's password and token, made up the first time (aas.py).
 
 The check waits (``--wait``, default 600 s) until every container runs and is healthy, then asks each part over
@@ -48,6 +50,7 @@ DEPLOY = Path(__file__).resolve().parent
 ROOT = DEPLOY.parent                           # ~/aaspire: the repositories side by side
 STACK = DEPLOY / "aas"
 ORG = "https://github.com/AAU-AASPIRE"
+SERVER = "172.20.100.172"                      # the only computer it deploys on without --here
 
 # Each repository the stack builds or reads, from where and at which branch.
 REPOS = [
@@ -90,8 +93,20 @@ def run(*command: str, cwd: Path | None = None, quiet: bool = False) -> subproce
                           capture_output=quiet)
 
 
+def unsaved(path: Path) -> str:
+    """What a reset would lose in a repository: its changed files, its commits on no remote branch; else ""."""
+    changed = run("git", "status", "--porcelain", "--untracked-files=no", cwd=path, quiet=True).stdout.splitlines()
+    ahead = int(run("git", "rev-list", "--count", "HEAD", "--not", "--remotes", cwd=path, quiet=True).stdout)
+    return ", ".join([*([f"{len(changed)} changed files"] if changed else []),
+                      *([f"{ahead} commits not pushed"] if ahead else [])])
+
+
 def pull() -> bool:
-    """Clone or reset every repository to its remote branch; True when this one (deploy) changed."""
+    """Clone or reset every repository to its remote branch; True when this one (deploy) changed. Nothing is
+    touched when one of them holds work that the reset would lose."""
+    lost = {name: unsaved(ROOT / name) for name, _, _ in REPOS if (ROOT / name / ".git").exists()}
+    if any(lost.values()):
+        sys.exit("Not pulled, a reset would lose work: " + "; ".join(f"{n}: {what}" for n, what in lost.items() if what))
     changed = False
     for name, url, branch in REPOS:
         path = ROOT / name
@@ -182,9 +197,9 @@ def answers(url: str, ok: set[int] | None) -> tuple[bool, str]:
 
 
 def check(wait: float, host: str) -> bool:
+    """Wait until the containers are up and healthy, then ask every part; print the table."""
     checks = CHECKS + ([AGENTS] if any(c.get("Service") == "agents" and c.get("State") == "running"
                                        for c in containers()) else [])
-    """Wait until the containers are up and healthy, then ask every part; print the table."""
     deadline = time.monotonic() + wait
     while True:
         found = containers()
@@ -218,8 +233,13 @@ def main(argv=None) -> int:
     parser.add_argument("--no-pull", action="store_true", help="deploy what is checked out")
     parser.add_argument("--agents", action="store_true",
                         help="also the line's agents (they bring the modules they find to Execute: a Reset homes)")
+    parser.add_argument("--here", action="store_true", help=f"deploy on this computer though it is not {SERVER}")
     args = parser.parse_args(argv)
-    host = args.host or address()
+    here = address()
+    if args.command != "check" and here != SERVER and not args.here:
+        sys.exit(f"This computer is {here}, not the lab server ({SERVER}): run it there over SSH, or give --here. "
+                 "It resets the repositories beside this one to what is pushed.")
+    host = args.host or here
     if args.command == "down":
         compose("down", "--remove-orphans")
         return 0
@@ -227,13 +247,14 @@ def main(argv=None) -> int:
         if pull() and args.command == "deploy":
             print("deploy changed: going on with its new lab_server.py", flush=True)
             os.execv(sys.executable, [sys.executable, str(DEPLOY / "lab_server.py"), "deploy", "--no-pull",
-                                      "--host", host, "--wait", str(args.wait), *(["--agents"] if args.agents else [])])
+                                      "--host", host, "--wait", str(args.wait), *(["--agents"] if args.agents else []),
+                                      *(["--here"] if args.here else [])])
         if args.command == "pull":
             return 0
     if args.command == "deploy":
         environment(host)
         if not args.agents:                     # not left running from an earlier deploy with --agents
-            compose("rm", "--stop", "--force", "agents")
+            compose("rm", "--stop", "--force", "agents", "gateway")
         compose("up", "-d", "--build", "--remove-orphans", agents=args.agents)
     return 0 if check(args.wait, host) else 1
 
