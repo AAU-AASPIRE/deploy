@@ -40,4 +40,5 @@ def test_hosts_name_their_ports_from_the_link_table(monkeypatch):
 
 def test_each_module_is_found_on_the_port_the_user_read(monkeypatch):
     found = {m["module"]: m["port"] for m in switch.modules(offline(monkeypatch))}
-    assert found == {"capping": "Port23", "stoppering-2": "Port17", "stoppering": "Port18", "filling": "Port19"}
+    assert found == {"capping": "Port23", "stoppering-2": "Port17", "stoppering": "Port18", "filling": "Port19",
+                     "inspection": None}                         # its Pi was not connected yet
