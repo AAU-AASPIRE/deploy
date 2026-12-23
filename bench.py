@@ -19,6 +19,7 @@ stalls) and then aborts the module. The motor then gets no step pulses until FOR
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import Future
 from pathlib import Path
 import subprocess
 import sys
@@ -108,25 +109,44 @@ class Bench:
         print("    Abort ->", answer, flush=True)
         return not (answer and answer[0] is False)
 
+    def skill_start(self, skill: str, *args) -> Future:
+        """A skill's Start, its answer to come: when it refuses, or when its run has ended."""
+        return self.ua.start(f"Skills/{skill}/Start", SESSION, *args)
+
     def guarded(self, limit: float, start, done, what: str, verbose: bool = True, skill: str = "") -> bool:
         """``start`` a motion under a timer started first; True once ``done()``. Past ``limit`` s, or
         when a call or a read fails, the PWM goes off over SSH and the module is aborted; Ctrl-C aborts
         the module (everything off), and turns the PWM off when the abort fails. ``skill``: the skill
-        started, given up once it has run and is Failed or Aborted. ``verbose``: print the axis every 0.1 s."""
+        started, given up once it has run and is Failed or Aborted; ``start`` then gives a future (``skill_start``),
+        since a skill's Start is answered when its run has ended: the motion is watched meanwhile, and ``done()`` asked
+        only once this run is seen, not the last one's end. ``verbose``: print the axis every 0.1 s."""
         fired = threading.Event()
         timer = threading.Timer(limit, lambda: (fired.set(), self.pwm_off(f"{what} not done in {limit:.1f} s")))
         timer.start()
         t0, ran = time.monotonic(), False
         try:
             answer = start()
-            print(f"{what} ->", answer, flush=True)
-            if answer and answer[0] is False:           # refused: nothing moves
-                timer.cancel()
-                return False
+            run = answer if isinstance(answer, Future) else None
+            if run is None:
+                print(f"{what} ->", answer, flush=True)
+                if answer and answer[0] is False:       # refused: nothing moves
+                    timer.cancel()
+                    return False
             while not fired.is_set():
+                if run is not None and run.done():
+                    answer, run = run.result(), None
+                    print(f"{what} ->", answer, flush=True)
+                    if answer[0] is False:              # refused: nothing moves
+                        timer.cancel()
+                        return False
+                    if answer[1]:                       # its run has ended, badly
+                        timer.cancel()
+                        print(f"NOT OK: {what}: the skill ended with ErrorID {answer[1]}"
+                              f" after {time.monotonic() - t0:.1f} s | {self.show()}", flush=True)
+                        return False
                 if verbose:
                     print(f"  {time.monotonic() - t0:4.1f} s  {self.show()}", flush=True)
-                if done():
+                if (run is None or ran) and done():
                     timer.cancel()
                     print(f"OK: {what} after {time.monotonic() - t0:.1f} s | {self.show()}", flush=True)
                     return True
@@ -190,9 +210,10 @@ def home(bench, args):
         sys.exit(f"{bench.axis.home} is TRUE already: move the carriage off the switch first (or a wire is open)")
     limit = args.limit or bench.axis.seconds(bench.axis.maximum) + 1
     running = bench.ua.value("Module/State") == STATES["Execute"]
-    how, what = ("Skills/Home/Start", "Home") if running else ("Module/Reset", "Reset")
-    if not bench.guarded(limit, lambda: bench.ua.call(how, SESSION), lambda: bench.value(bench.axis.home),
-                         f"{what} (the switch reached within {limit:.1f} s)"):
+    what = "Home" if running else "Reset"
+    start = (lambda: bench.skill_start("Home")) if running else (lambda: bench.ua.call("Module/Reset", SESSION))
+    if not bench.guarded(limit, start, lambda: bench.value(bench.axis.home),
+                         f"{what} (the switch reached within {limit:.1f} s)", skill="Home" if running else ""):
         print(f"    Farther than {bench.axis.speed * (limit - 2.5):.0f} mm from the switch? "
               "Run again with a longer --limit.")
         return
@@ -210,13 +231,13 @@ def move(bench, args):
     there = lambda: (abs(bench.value("ActualPosition") - args.to) < 0.5                  # noqa: E731
                      and bench.ua.value("Skills/MoveAxis/State") == SKILL_STATES["Succeeded"])
     limit = bench.axis.seconds(args.to - bench.value("ActualPosition"))
-    if not bench.guarded(limit, lambda: bench.ua.call("Skills/MoveAxis/Start", SESSION, args.to), there,
+    if not bench.guarded(limit, lambda: bench.skill_start("MoveAxis", args.to), there,
                          f"MoveAxis {args.to} mm", skill="MoveAxis"):
         return
     if args.stay:
         print(f"Staying at {args.to} mm. Home it afterwards: python bench.py home")
         return
-    bench.guarded(bench.axis.seconds(args.to), lambda: bench.ua.call("Skills/Home/Start", SESSION),
+    bench.guarded(bench.axis.seconds(args.to), lambda: bench.skill_start("Home"),
                   lambda: bench.value(bench.axis.home), "Home (the switch reached)", skill="Home")
 
 
@@ -233,7 +254,7 @@ def run(bench, args):
     succeeded = lambda: bench.ua.value(state) == SKILL_STATES["Succeeded"]      # noqa: E731
     # Down the whole travel and back, plus what the skill waits for (a crimp, a dose).
     limit = args.limit or 2 * bench.axis.seconds(bench.axis.maximum) + 10
-    bench.guarded(limit, lambda: bench.ua.call(f"Skills/{args.skill}/Start", SESSION, *params), succeeded,
+    bench.guarded(limit, lambda: bench.skill_start(args.skill, *params), succeeded,
                   f"{args.skill} (done within {limit:.1f} s)", skill=args.skill)
 
 

@@ -92,8 +92,8 @@ class Jog:
                 return True
             return time.monotonic() - t0 >= need + 0.15 and now == SKILL_STATES["Succeeded"]
         ok = self.bench.guarded(self.bench.axis.seconds(target - start),
-                                lambda: self.bench.ua.call("Skills/MoveAxis/Start", SESSION, target), done,
-                                f"MoveAxis {target:.2f} {self.unit}", verbose=False)
+                                lambda: self.bench.skill_start("MoveAxis", target), done,
+                                f"MoveAxis {target:.2f} {self.unit}", verbose=False, skill="MoveAxis")
         if failed:
             print(f"MoveAxis failed (ErrorID {failed[0]})")
         print(self.where())
@@ -103,9 +103,9 @@ class Jog:
         if self.bench.ua.value("Module/State") != STATES["Execute"]:
             self.ready()
         return self.bench.guarded(self.bench.axis.seconds(self.position()),
-                                  lambda: self.bench.ua.call("Skills/Home/Start", SESSION),
+                                  lambda: self.bench.skill_start("Home"),
                                   lambda: self.bench.value(self.bench.axis.home), "Home (the switch reached)",
-                                  verbose=False)
+                                  verbose=False, skill="Home")
 
     def mark(self, name: str, note: str = ""):
         mm = self.position()

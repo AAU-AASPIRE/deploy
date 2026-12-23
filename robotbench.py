@@ -111,14 +111,18 @@ def skill(bench, args):
     if bench.state() != "Execute":
         sys.exit(f"the module is {bench.state()}: reset it first (python robotbench.py reset {bench.module})")
     path = f"Skills/{name}"
-    if not bench.call(f"{path}/Start", *params)[0]:
-        return
+    # Answered when it refuses or when its run has ended: watched meanwhile, so that the limit and Ctrl-C stop it.
+    run = bench.ua.start(f"{path}/Start", SESSION, *params)
     t0 = time.monotonic()
     try:
         while time.monotonic() - t0 < args.limit:
+            answered = run.done()                       # before the state is read: an end read then is this run's
+            if answered and not run.result()[0]:
+                print(f"{path}/Start -> {run.result()}", flush=True)
+                return
             state = SKILL_NAMES.get(bench.ua.value(f"{path}/State"), "?")
             print(f"  {time.monotonic() - t0:5.1f} s  {name}={state:10} {bench.contract()}", flush=True)
-            if state in ("Succeeded", "Failed", "Aborted"):
+            if answered and state in ("Succeeded", "Failed", "Aborted"):
                 error = bench.ua.value(f"{path}/ErrorID")
                 print(f"{'OK' if state == 'Succeeded' else 'NOT OK'}: {name} {state} after {time.monotonic() - t0:.1f} s"
                       + (f", ErrorID {error}" if error else ""))
