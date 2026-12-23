@@ -12,7 +12,7 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 4. `python slice/publish_slice.py .cache/filling-aas`: aas-model's instances and examples, the generated
    module in place of the example's. Wait until the DMP has applied it (`repairPending` false).
 5. `python slice/prep_module.py`: the module in Execute and free.
-6. An order, planned by modorder (the stack's `lab-modorder`, port 8097): `POST /orders` with the product and
+6. An order, planned by modorder (the stack's `lab-modorder`, port 8098): `POST /orders` with the product and
    quantity, then `POST /orders/<n>/release` once it is Checked.
 7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090
    -e AAS_SERVER=aas-environment -e AAS_PORT=8081 -e AAS_REGISTRY=aas-registry -e AAS_REGISTRY_PORT=8080

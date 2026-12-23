@@ -393,7 +393,7 @@ services:
       INFLUX_ORG: ap2030
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
     ports:
-      - "8097:8096"      # 8096 on the host is the gateway's
+      - "8098:8096"      # on the host 8096 is the gateway's, 8097 the simulation's
     restart: unless-stopped
     depends_on:
       aas-environment:
@@ -414,6 +414,19 @@ services:
     depends_on:
       zenohd:
         condition: service_started
+
+  # The web UI's simulation (Production, Simulation) run on the agents' own code and the planar controller's planner,
+  # in simulated time (python -m aaspire_mas.simulation). It joins no router and reaches no module, so it needs no
+  # profile and no other service. The rest of the stack goes first when the processor is short.
+  simulation:
+    image: lab-services:1.0
+    pull_policy: never            # built for skill-service
+    container_name: lab-simulation
+    ports:
+      - "8097:8097"      # GET /simulate, POST /simulate/runs
+    command: ["python", "-m", "aaspire_mas.simulation", "--http", "8097"]
+    cpu_shares: 128               # of 1024 as the others have
+    restart: unless-stopped
 
 volumes:
   influxdb-data:

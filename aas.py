@@ -18,7 +18,7 @@ the inspection images http://localhost:8333/inspection/... (S3; the cameras' key
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
 at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd) and the line's gateway on 8096; with
---orders the order manager at http://localhost:8097.
+--orders the order manager at http://localhost:8098. The simulation service is on 8097.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
