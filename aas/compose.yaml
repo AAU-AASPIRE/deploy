@@ -386,7 +386,8 @@ services:
               "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}",
               "--store", "http://state-store:7878", "--port", "8096", "--learn",
               # before, what is observed over OPC UA was published once a second, and every step waited for it (D70)
-              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/types/PlanarShuttle=2026-12-22T18:23:34Z",
+              # and a move's duration holds its turn since D81
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/types/PlanarShuttle=2026-12-24T00:35:00Z",
               "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/FillingModule=2026-12-22T18:23:34Z"]
     environment:                # --learn: after each order, modlearn fits the line's durations from the trace (D65)
       INFLUX_URL: http://influxdb:8086
