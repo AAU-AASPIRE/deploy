@@ -3,6 +3,7 @@
     python aas.py up          # write the secrets to aas/.env if there are none, start it all
     python aas.py up --agents # ... with the line's agents (the multi-agent orchestrator)
     python aas.py up --orders # ... with the order manager (modorder; the web UI's Orders module), on bt-controller
+    python aas.py up --scheduler         # ... with the web UI's simulation under the lab's scheduler (needs the image bt-controller:main)
     python aas.py up --stations          # ... with the simulated PackML stations (station-simulator, aas/stations.yaml)
     python aas.py up --stations --camera # ... and the inspection station, which needs a camera
     python aas.py status      # the containers, and what the DMP made of the AIMCs
@@ -18,7 +19,8 @@ the inspection images http://localhost:8333/inspection/... (S3; the cameras' key
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
 at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd) and the line's gateway on 8096; with
---orders the order manager at http://localhost:8098. The simulation service is on 8097.
+--orders the order manager at http://localhost:8098. The simulation service is on 8097, that of the lab's own
+scheduler, with --scheduler, on 8099.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
 an AAS published there (modreg serve --basyx http://localhost:8081, or cell/examples/example_line.py)
@@ -82,7 +84,10 @@ def up(args) -> None:
     if (now := with_secrets(lines)) != lines:
         ENV.write_text("\n".join(now) + "\n", encoding="utf-8")
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
-                *(["--profile", "orders"] if args.orders else [])]
+                *(["--profile", "orders"] if args.orders else []),
+                *(["--profile", "scheduler"] if args.scheduler else [])]
+    if args.scheduler:                                 # its image is built on the services'
+        compose("build", "skill-service")
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
     bucket(TRACE_BUCKET)
     print(vocabulary(wait=30.0))
@@ -142,7 +147,7 @@ def vocabulary(wait: float = 0.0) -> str:
 
 def down(args) -> None:
     # The agents, the order manager and the stations too, if they run.
-    compose("--profile", "agents", "--profile", "camera", "--profile", "orders", "down", "--remove-orphans", stations=True)
+    compose("--profile", "agents", "--profile", "camera", "--profile", "orders", "--profile", "scheduler", "down", "--remove-orphans", stations=True)
 
 
 def logs(args) -> None:
@@ -207,6 +212,9 @@ def main():
             sub.add_argument("--agents", action="store_true", help="also start the line's agents (profile agents)")
             sub.add_argument("--orders", action="store_true",
                              help="also start the order manager (profile orders; bt-controller as slice/README.md says)")
+            sub.add_argument("--scheduler", action="store_true",
+                             help="also start the web UI's simulation under the lab's scheduler (profile scheduler; needs the image "
+                                  "bt-controller:main: docker build -t bt-controller:main bt-controller)")
             sub.add_argument("--stations", action="store_true",
                              help="also start the simulated PackML stations (station-simulator beside this repository)")
             sub.add_argument("--camera", action="store_true", help="also the inspection station, which needs a camera")

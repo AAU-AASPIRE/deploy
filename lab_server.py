@@ -57,8 +57,7 @@ REPOS = [
     ("deploy", f"{ORG}/deploy", "main"),
     ("state-store", f"{ORG}/state-store", "main"),                    # included by aas/compose.yaml
     ("ontologies", f"{ORG}/ontologies", "main"),                      # the state store's vocabulary, the services
-    # The DMP the lab runs: its lab-modules branch, still on the fork (not yet in the organization's main).
-    ("aas-camel-dmp", "https://github.com/MartinJensen37/aas-camel-dmp", "lab-modules"),
+    ("aas-camel-dmp", f"{ORG}/aas-camel-dmp", "main"),                # writes the AASs' state to the state store
     ("basyx-aas-web-ui", f"{ORG}/basyx-aas-web-ui", "main"),          # the Configurator is on main since 11 Dec
     ("iec61499-mgmt-py", f"{ORG}/iec61499-mgmt-py", "main"),          # the services' image (services.Dockerfile)
     ("aaspire-tools", f"{ORG}/aaspire-tools", "main"),
