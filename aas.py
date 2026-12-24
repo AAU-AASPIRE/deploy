@@ -43,6 +43,7 @@ STACK = Path(__file__).resolve().parent / "aas"
 ENV = STACK / ".env"
 DMP = "http://localhost:8085"
 INFLUX = "http://localhost:8086"
+STATE_STORE = "http://localhost:7878"
 BUCKET = "ap2030"
 TRACE_BUCKET = "execution"      # the executors' trace (plan D48, 4.15): bt-controller's TRACE_INFLUX_BUCKET
 
@@ -84,6 +85,7 @@ def up(args) -> None:
                 *(["--profile", "orders"] if args.orders else [])]
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
     bucket(TRACE_BUCKET)
+    print(vocabulary(wait=30.0))
 
 
 def influx(method: str, path: str, body: dict | None = None) -> dict:
@@ -118,6 +120,26 @@ def bucket(name: str, wait: float = 60.0) -> None:
     print(f"Created InfluxDB bucket {name}")
 
 
+def vocabulary(wait: float = 0.0) -> str:
+    """Whether the state store holds the lab's vocabulary, which a container of its own loads at each start and then
+    ends: when that fails, the store runs on without it and nothing else says so."""
+    query = f"ASK {{ GRAPH <{BASE_URL}/state/vocabulary> {{ ?s ?p ?o }} }}"
+    request = urllib.request.Request(f"{STATE_STORE}/query?{urllib.parse.urlencode({'query': query})}",
+                                     headers={"Accept": "application/sparql-results+json"})
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            with urllib.request.urlopen(request, timeout=5) as answer:
+                if json.load(answer)["boolean"]:
+                    return "State store: vocabulary loaded"
+            why = "has NO VOCABULARY; why: python aas.py logs state-store-vocabulary"
+        except OSError as e:
+            why = f"does not answer at {STATE_STORE}: {e}"
+        if time.monotonic() >= deadline:
+            return f"State store: {why}"
+        time.sleep(1)
+
+
 def down(args) -> None:
     # The agents, the order manager and the stations too, if they run.
     compose("--profile", "agents", "--profile", "camera", "--profile", "orders", "down", "--remove-orphans", stations=True)
@@ -139,6 +161,7 @@ def status(args) -> None:
     """The containers, how many mappings the DMP runs (installed) and does not; with an AAS, why
     each of its mappings that does not run does not."""
     compose("ps")
+    print(vocabulary())
     found = dmp("/management/status")
     states: dict[str, int] = {}
     for m in found.get("mappings") or []:

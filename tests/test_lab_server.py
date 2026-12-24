@@ -1,6 +1,7 @@
 """Offline tests of the research server's deploy script (deploy/lab_server.py): what counts as running, and the
 stack's .env."""
 import ast
+import io
 from pathlib import Path
 import re
 import subprocess
@@ -140,3 +141,17 @@ def test_the_registrations_image_has_the_packages_it_imports():
     ours = {path.stem for path in lab_server.DEPLOY.glob("*.py")} | {"modgen", "modreg"}
     for package in imported - ours - set(sys.stdlib_module_names):
         assert f'"{ {"yaml": "pyyaml"}.get(package, package) }' in dockerfile, package
+
+
+def test_a_state_store_without_its_vocabulary_is_said(monkeypatch):
+    """The container that loads it ends either way, and the store runs on empty."""
+    answers = iter([b'{"boolean": false}', b'{"boolean": false}', b'{"boolean": true}'])
+    monkeypatch.setattr(aas.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(next(answers)))
+    monkeypatch.setattr(aas.time, "sleep", lambda _: None)
+    assert "NO VOCABULARY" in aas.vocabulary()
+    assert aas.vocabulary(wait=30) == "State store: vocabulary loaded"      # (still loading at the first look)
+
+    def silent(*_, **__):
+        raise ConnectionRefusedError("refused")
+    monkeypatch.setattr(aas.urllib.request, "urlopen", silent)
+    assert "does not answer" in aas.vocabulary()
