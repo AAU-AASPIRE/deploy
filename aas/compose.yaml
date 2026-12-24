@@ -345,18 +345,25 @@ services:
   # the profile agents (python deploy/aas.py up --agents). Start-up: the recorder (the journal in
   # MongoDB, database aaspire), the supervisor, a resource agent per module, the order agent; all as
   # clients of the router. Orders over HTTP on 8095.
+  # Which table they drive is AGENTS_OPTIONS' (in aas/.env or the shell): without it none, a line without shuttles. The lab's:
+  #   AGENTS_OPTIONS=--table auto --driver pmc --pmc-ip 172.20.100.230 --table-mqtt mqtt://mosquitto:1883
+  # (auto: the docks, the queue and the waiting places laid out from the AASs). Their image is the services' with Planar
+  # Motor's library (agents.Dockerfile).
   agents:
-    image: lab-services:1.0
-    pull_policy: never            # built for skill-service
+    image: lab-agents:1.0
+    build:
+      context: ../..
+      dockerfile: deploy/aas/agents.Dockerfile
     container_name: lab-agents
     profiles: [agents]
     ports:
       - "8095:8095"      # orders over HTTP
     extra_hosts:
       - "host.docker.internal:host-gateway"     # modules simulated on this computer
-    command: ["python", "-m", "aaspire_mas", "--aas", "http://aas-environment:8081", "--mqtt", "mosquitto:1883",
-              "--connect", "tcp/zenohd:7447", "--router", "--mongo", "mongodb://mongo:27017", "--http", "8095",
-              "--stock", "/config/stock.yaml"]
+    command: >-
+      python -m aaspire_mas --aas http://aas-environment:8081 --mqtt mosquitto:1883
+      --connect tcp/zenohd:7447 --router --mongo mongodb://mongo:27017 --http 8095
+      --stock /config/stock.yaml ${AGENTS_OPTIONS:-}
     volumes:
       - ./stock.yaml:/config/stock.yaml:ro     # what each module uses up or fills (its counts in the web UI)
     environment:

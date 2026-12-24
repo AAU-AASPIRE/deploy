@@ -86,7 +86,7 @@ def up(args) -> None:
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
                 *(["--profile", "orders"] if args.orders else []),
                 *(["--profile", "scheduler"] if args.scheduler else [])]
-    if args.scheduler:                                 # its image is built on the services'
+    if args.scheduler or args.agents:                  # their images are built on the services'
         compose("build", "skill-service")
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
     bucket(TRACE_BUCKET)
