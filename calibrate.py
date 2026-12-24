@@ -62,6 +62,17 @@ def to_base(base: dict, point: tuple[float, float]) -> tuple[float, float]:
     return c * dx + s * dy, -s * dx + c * dy
 
 
+def in_module(robot: str, base: dict) -> dict | None:
+    """A robot's base (x, y, yaw in the table's frame) in the frame of the module built around it, its RobotBase:
+    the module's base is where places.yaml fixes it. None: no module there names the robot."""
+    from register import fixed_places
+    module = next((m["pose"] for m in fixed_places().values() if m["robot"] == robot), None)
+    if module is None:
+        return None
+    x, y = to_base(module, (base["x"], base["y"]))
+    return {"x": x, "y": y, "yaw": (base["yaw"] - module["yaw"] + 180.0) % 360.0 - 180.0}
+
+
 def fit_base(pairs: list[tuple[tuple[float, float, float], tuple[float, float, float]]]) -> dict:
     """The robot's base in the table's frame from touches: each pair is the TCP in the robot's base
     (x, y, z) and the same place in the table's frame. A rigid fit in the plane (least squares, the
@@ -347,7 +358,9 @@ def cmd_robot(args) -> int:
         print(f"{args.robot}'s base in the table's frame, from {len(pairs)} touches:")
         print(f"  X {base['x']:.1f}  Y {base['y']:.1f}  Z {base['z']:.1f}  yaw {base['yaw']:.2f}")
         print(f"  residuals (mm): {base['residuals']}  (more than 1 mm: touch again)")
-        print(f"  places.yaml fixed: pose: {{x: {base['x']:.1f}, y: {base['y']:.1f}, yaw: {base['yaw']:.1f}}}")
+        if (frame := in_module(args.robot, base)) is not None:
+            print(f"  in its module's frame (RobotBase: aas-model's robots.py, the web UI's robots.ts inModule):"
+                  f" X {frame['x']:.1f}  Y {frame['y']:.1f}  yaw {frame['yaw']:.2f}")
         print(f"  the table as a KUKA base, to enter on the smartPAD: {kuka_base_of_table(base)}")
         return 0
     raise SystemExit("robot: read, touch or fit")

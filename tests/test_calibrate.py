@@ -93,6 +93,24 @@ def test_a_touch_is_recorded_and_the_base_fitted(tmp_path, monkeypatch, capsys):
     assert calibrate.main(["--out", str(tmp_path), "robot", "fit", "KUKA4"]) == 0
     out = capsys.readouterr().out
     assert "X 845.0  Y -125.0  Z -25.0  yaw 90.00" in out
+    assert "X 115.0  Y 115.0  yaw 0.00" in out           # in the unloading module's frame, as aas-model has it
+
+
+def test_each_robot_stands_in_its_modules_square():
+    """The three robots' bases on the table in the frames of the modules that places.yaml fixes."""
+    for robot, at, frame in (("KUKA1", (-125.0, -125.0, 90.0), (115.0, 125.0)), ("KUKA4", (845.0, -125.0, 90.0), (115.0, 115.0)),
+                             ("KUKA5", (845.0, 1085.0, -90.0), (115.0, 125.0))):
+        found = calibrate.in_module(robot, dict(zip(("x", "y", "yaw"), at)))
+        assert (found["x"], found["y"], found["yaw"]) == pytest.approx((*frame, 0.0))
+    assert calibrate.in_module("KUKA9", {"x": 0.0, "y": 0.0, "yaw": 0.0}) is None
+
+
+def test_the_robots_points_lie_over_their_corners_flyways():
+    """The points of the robot modules' specs, from the bases places.yaml gives: the two are changed together."""
+    from register import fixed_places
+    for module, at in (("Loading", (120.0, 120.0)), ("Unloading", (600.0, 120.0)), ("Scrapping", (600.0, 840.0))):
+        (point,) = calibrate.spec_of(module)[1].points.values()
+        assert calibrate.to_table(fixed_places()[module]["pose"], (point.location.x, point.location.y)) == pytest.approx(at)
 
 
 def free_port() -> int:

@@ -18,11 +18,13 @@ ports:
   Port23: {side: east, flyway: 1}    # E2
   Port19: {side: east, flyway: 2}    # E3
 # The robot modules stand where their robots are bolted, whatever switch port the research server that runs them
-# is on: each module's base is its robot's base (KUKA's $ROBROOT), the middle of its corner plate, turned 90° from the
-# table's axes: the plates stand square to the table's slots, X towards the table (the web UI's robots.ts; not
-# measured yet). KUKA5 (the user, 23 Dec) stands between N3 and E4 and takes its vials over the corner's flyway, which a
-# module at either of these two places would need too: neither is wired now.
+# is on: each has the square outside one of the table's corners, and its base is that square's back right corner, as every
+# module's (22 Dec 2026), X along the table. The robot's own base (KUKA's $ROBROOT, the middle of its corner plate) is a
+# frame in the module's, RobotBase: aas-model's robots.py and the web UI's robots.ts have it (calibrate.py robot fit
+# measures it). The points in the modules' specs are from these bases: change the two together.
+# KUKA5 (the user, 23 Dec) stands between N3 and E4 and takes its vials over the corner's flyway, which a module at either
+# of these two places would need too: neither is wired now.
 fixed:
-  Loading:   {robot: KUKA1, pose: {x: -125.0, y: -125.0, yaw: 90.0}}   # bottom left corner, the infeed
-  Unloading: {robot: KUKA4, pose: {x: 845.0, y: -125.0, yaw: 90.0}}    # bottom right corner, the outfeed
-  Scrapping: {robot: KUKA5, pose: {x: 845.0, y: 1085.0, yaw: -90.0}}   # top right corner, the scrap bin
+  Loading:   {robot: KUKA1, pose: {x: 0.0, y: -240.0, yaw: 90.0}}      # bottom left corner, the infeed
+  Unloading: {robot: KUKA4, pose: {x: 960.0, y: -240.0, yaw: 90.0}}    # bottom right corner, the outfeed
+  Scrapping: {robot: KUKA5, pose: {x: 720.0, y: 1200.0, yaw: -90.0}}   # top right corner, the scrap bin

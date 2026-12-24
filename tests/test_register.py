@@ -89,10 +89,10 @@ def test_a_host_of_several_modules_has_a_service_for_each(monkeypatch):
         {"host": "172.20.100.155", "module": "Stoppering", "mac": "2c:cf:67:28:24:b1", "path": ""}]
 
 
-def test_a_robot_module_is_placed_where_its_robot_stands_whatever_its_port(monkeypatch):
+def test_a_robot_module_is_placed_in_its_corner_whatever_its_port(monkeypatch):
     table, by_port = register.places()
     fixed = register.fixed_places()
-    assert fixed["Loading"] == {"robot": "KUKA1", "pose": {"x": -125.0, "y": -125.0, "yaw": 90.0}}
+    assert fixed["Loading"] == {"robot": "KUKA1", "pose": {"x": 0.0, "y": -240.0, "yaw": 90.0}}
     modules = Modules({})
     monkeypatch.setattr(register, "ask", modules.ask)
     monkeypatch.setattr(register.requests, "put", modules.put_position)
@@ -100,7 +100,7 @@ def test_a_robot_module_is_placed_where_its_robot_stands_whatever_its_port(monke
              {"host": "172.20.100.172", "module": "Scrapping", "mac": None, "path": "/modules/Scrapping"}]
     done = register.register(found, [], table, by_port, write=True, fixed=fixed)
     assert [(m["place"], m["written"]) for m in done] == [("KUKA1", True), ("KUKA5", True)]
-    assert fixed["Scrapping"]["pose"] == {"x": 845.0, "y": 1085.0, "yaw": -90.0}       # between N3 and E4
+    assert fixed["Scrapping"]["pose"] == {"x": 720.0, "y": 1200.0, "yaw": -90.0}       # between N3 and E4
     url, put = modules.put[0]
     assert url == "http://172.20.100.172:8000/modules/Loading/position"
     assert put["robot"] == "KUKA1" and put["relative_to"] == ["PlanarTable", "TableBase"]

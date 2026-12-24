@@ -17,7 +17,7 @@ lately (an idle port ages out after about five minutes) has no port.
 
 A host that serves several modules (modpy's robot modules on the research server) answers ``GET /`` with
 ``modules``, each module's service at ``/modules/<Module>/``. A robot module stands where its robot is
-bolted, whatever port the host is on: its place is fixed in places.yaml (``fixed``: the robot and its base).
+bolted, whatever port the host is on: its place is fixed in places.yaml (``fixed``: the robot and the module's base).
 
 With ``--aas URL`` (the AAS environment, e.g. http://172.20.100.172:8081) the place is written to the module's
 AAS too: its ModuleBase coordinate (Variables/Measurements/Coordinates) where the port is, relative to the planar
