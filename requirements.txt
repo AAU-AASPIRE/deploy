@@ -1,0 +1,3 @@
+# What the scripts here need beside the parts of the workspace (aaspire/workspace installs both).
+requests>=2.31,<3    # register.py, switch.py
+pyyaml>=6,<7
