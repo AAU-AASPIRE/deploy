@@ -119,7 +119,7 @@ def line(view: dict | None, modules: list[str], before_agents: bool) -> list[Row
     rows.append(("Line", OK if good else TODO, f"{state}, {mode}, by {view.get('orchestrator')}"
                  + ("" if good else ": Reset, or the mode Production, on the page Live")))
     machines = {m["agent"]: m for m in view.get("machines") or []}
-    if missing := [m for m in modules if not any(a.lower().removesuffix("module") == m.lower() for a in machines)]:
+    if missing := [m for m in modules if not any(a.lower().replace("-", "").removesuffix("module") == m.lower() for a in machines)]:
         rows.append(("Agents", TODO, f"none runs for {', '.join(missing)}"))
     low, away, waiting = [], [], []
     for agent, m in machines.items():

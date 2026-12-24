@@ -51,7 +51,7 @@ def test_the_dmp_is_ready_when_every_mapping_is_live():
 
 
 def view(**changed) -> dict:
-    machines = [{"agent": "filling", "state": "Execute", "stock": {"Doses": {"capacity": 20, "level": 20}}},
+    machines = [{"agent": "fillingmodule", "state": "Execute", "stock": {"Doses": {"capacity": 20, "level": 20}}},
                 {"agent": "unloading", "state": "Execute", "stock": {"Finished": {"capacity": 12, "level": 0, "collect": True}}},
                 {"agent": "transport", "state": "Execute", "shuttles": 3, "out": [], "units": {}}]
     return {"state": "Execute", "mode": "Production", "orchestrator": "mas", "machines": machines, **changed}
@@ -68,7 +68,7 @@ def test_what_a_run_left_behind_is_to_do():
     after["machines"][2].update(out=[2], units={"Vial2mL#7": 1})
     rows = {part: text for part, how, text in ready.line(after, ["Filling", "Unloading", "Capping"], False) if how == TODO}
     assert set(rows) == {"Line", "Agents", "Stock", "Taken out", "Waits for a reset", "Shuttles"}
-    assert rows["Stock"] == "filling: refill Doses (8 of 20); unloading: empty Finished (12 of 12)"
+    assert rows["Stock"] == "fillingmodule: refill Doses (8 of 20); unloading: empty Finished (12 of 12)"
     assert rows["Agents"] == "none runs for Capping" and rows["Shuttles"].endswith("Vial2mL#7 on 1") and "shuttle 2" in rows["Taken out"]
 
 
