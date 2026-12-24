@@ -30,12 +30,30 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
+import sys
 
 from register import b64, place_in_aas
 
 GRACE_S = 30.0                     # not answering this long: disconnected (a Pi reboots in about a minute)
 FORGET_S = 7 * 24 * 3600.0         # disconnected this long: its AASs are removed
 REGISTRATION = "Registration"      # the collection in the module's Variables
+
+
+def renamed(profiles: list[dict]) -> list[dict]:
+    """The profiles under the names of today. Before 21 Dec 2026 an AAS was called after its asset with AAS behind it
+    (.../aas/FillingModuleAAS of .../assets/FillingModule); now both are .../aas/FillingModule."""
+    old = [p["id_short"] for p in profiles if p.get("id_short", "").endswith("AAS")]
+    if not old:
+        return profiles
+    names = "|".join(re.escape(name.removesuffix("AAS")) for name in old)
+    text = re.sub(rf"\b({names})AAS\b", r"\1", json.dumps(profiles))
+    return json.loads(re.sub(rf"/assets/({names})(?=\")", r"/aas/\1", text))
+
+
+def old_names(shells: list[dict]) -> list[dict]:
+    """The AASs named as before 21 Dec 2026 (``renamed``): not the same id as today's of the same thing, nor the same asset."""
+    return [s for s in shells if s.get("idShort", "").endswith("AAS") and s["id"].endswith(f"/aas/{s['idShort']}")]
 
 
 class Manifest:
@@ -50,7 +68,7 @@ class Manifest:
     @classmethod
     def of(cls, answer) -> "Manifest | None":
         profiles = answer.get("profiles") if isinstance(answer, dict) else None
-        return cls(profiles) if profiles else None
+        return cls(renamed(profiles)) if profiles else None
 
     def digest(self) -> str:
         return hashlib.sha256(json.dumps(self.profiles, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -59,10 +77,16 @@ class Manifest:
         return next((p["id"] for p in self.profiles if p.get("aas_type") == "Module" and p.get("id")), None)
 
     def shells(self) -> list[dict]:
+        """Its AASs; none if the profiles were written for an older aas-model, which today's does not take."""
         from modreg import model
         said = self.digest()
         if said not in self._built:
-            self._built[said] = [model.build(p) for p in self.profiles]
+            try:
+                self._built[said] = [model.build(p) for p in self.profiles]
+            except (ValueError, TypeError, KeyError) as error:
+                print(f"{self.module()}: its profiles are of an older aas-model ({str(error).splitlines()[0]}); update its module service "
+                      "(pi.py aas, pi.py service)", file=sys.stderr, flush=True)
+                self._built[said] = []
         return self._built[said]
 
 
@@ -121,7 +145,8 @@ class Reconciler:
         by_asset = defaultdict(list)
         for shell in shells:
             by_asset[(shell.get("assetInformation") or {}).get("globalAssetId")].append(shell)
-        held = {shell["id"] for shell in shells}
+        by_old_name = {shell["id"].removesuffix("AAS"): [shell] for shell in old_names(shells)}
+        by_id = {shell["id"]: [shell] for shell in shells}
         events, seen = [], set()
         silent = set()              # hosts that answer, but whose AASs could not be read or written this time
         for i, m in enumerate(found):
@@ -131,7 +156,7 @@ class Reconciler:
                 silent.add(m.get("host"))
                 continue
             try:
-                event = self.connected(m, package, by_asset, held, now)
+                event = self.connected(m, package, by_asset, by_old_name, by_id, now)
             except (RuntimeError, OSError, KeyError, TypeError, ValueError) as error:
                 m["aas"] = f"failed: {error}"
                 silent.add(m.get("host"))
@@ -161,25 +186,29 @@ class Reconciler:
             self.said[service] = (package, package.digest())
         return self.said[service][1]
 
-    def connected(self, m: dict, package, by_asset: dict, held: set, now: float) -> dict:
+    def connected(self, m: dict, package, by_asset: dict, by_old_name: dict, by_id: dict, now: float) -> dict:
         from modreg.service import mapped_last
 
         envs, said = package.shells(), self.digest(m, package)
         shells = [env["assetAdministrationShells"][0] for env in envs]
+        if not envs:                              # an older service: the module is there, its AAS is the one published for it
+            shells = by_id.get(package.module(), [])
+            if not shells:
+                raise ValueError("its AASs are of an older aas-model and the server has none for it: publish.py")
         module = package.module() or shells[0]["id"]
         mine = next((s for s in shells if s["id"] == module), shells[0])
         asset = mine["assetInformation"]["globalAssetId"]
         entry = self.ledger.assets.get(asset)
         done = []
-        changed = entry is None or entry.get("digest") != said
-        missing = [s["idShort"] for s in shells if s["id"] not in held]
+        changed = bool(envs) and (entry is None or entry.get("digest") != said)
+        missing = [s["idShort"] for s in shells if s["id"] not in by_id]
         if changed or missing:
             for env in mapped_last(envs):
                 self.server.publish(env, package.files)
             done.append("published" if entry is None or (missing and not changed) else "replaced")
         ids = {s["id"] for s in shells}
         for shell in shells:
-            for stale in by_asset.get(shell["assetInformation"]["globalAssetId"], []):
+            for stale in [*by_asset.get(shell["assetInformation"]["globalAssetId"], []), *by_old_name.get(shell["id"], [])]:
                 if stale["id"] not in ids:
                     self.remove_shell(stale)
                     done.append(f"removed stale {stale.get('idShort')}")
@@ -191,7 +220,7 @@ class Reconciler:
             done.append("connected" if not (entry and entry.get("connected")) else "updated")
         self.ledger.assets[asset] = {
             "module": m.get("module"), "aas": module, "shells": sorted(ids),
-            "submodels": sorted({sm["id"] for env in envs for sm in env.get("submodels", [])}),
+            "submodels": sorted({ref["keys"][-1]["value"] for shell in shells for ref in shell.get("submodels") or []}),
             "digest": said, "host": m.get("host"), "port": m.get("port"), "place": m.get("place"),
             "seen": now, "connected": True, "since": since}
         return {"asset": asset, "module": self.ledger.assets[asset]["module"], "done": done}

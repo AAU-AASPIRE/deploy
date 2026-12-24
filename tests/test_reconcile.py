@@ -3,7 +3,9 @@ kept and updated, marked connected or disconnected, with the AAS server held in 
 module's AASX file as its Pi serves it."""
 import base64
 import copy
+import json
 from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -240,3 +242,50 @@ def test_a_modules_file_is_hashed_once(line, package, monkeypatch):
     for now in (1000.0, 1005.0, 1010.0):
         watch.run([plugged()], {0: package}, now=now)
     assert len(hashed) == 1 and len(server.published) == 3
+
+
+def old_profiles(profiles):
+    """The profiles as a Pi from before 21 Dec has them: every AAS called ...AAS, its asset under /assets/."""
+    names = [p["id_short"] for p in profiles]
+    text = json.dumps(profiles)
+    for name in names:
+        text = re.sub(rf"\b{name}\b", f"{name}AAS", text)
+    old = json.loads(text)
+    for name, profile in zip(names, old):
+        profile["global_asset_id"] = f"https://smartproductionlab.aau.dk/assets/{name}"
+    return old
+
+
+def test_a_module_that_still_uses_the_old_names_gets_the_aas_of_today(line, profiles):
+    """Without this the lab server would have had every module twice after its AASs were published anew."""
+    server, made, _ = line
+    base = "https://smartproductionlab.aau.dk/aas"
+    for name in ("StopperingModuleAAS", "StopperingArmAAS", "PlanarTableAAS"):
+        server.held["shells"][f"{base}/{name}"] = {
+            "id": f"{base}/{name}", "idShort": name, "submodels": [{"keys": [{"value": f"{base}/{name}/submodels/Variables"}]}],
+            "assetInformation": {"globalAssetId": f"https://smartproductionlab.aau.dk/assets/{name.removesuffix('AAS')}"}}
+        server.held["submodels"][f"{base}/{name}/submodels/Variables"] = {"id": f"{base}/{name}/submodels/Variables"}
+    manifest = reconcile.Manifest.of({"module": "Stoppering", "profiles": old_profiles(profiles)})
+    events = made().run([plugged()], {0: manifest}, now=1000.0)
+    assert "removed stale StopperingModuleAAS" in events[0]["done"]
+    assert sorted(server.held["shells"]) == [f"{base}/{n}" for n in ("PlanarTableAAS", "StopperingArm", "StopperingLinearAxis", "StopperingModule")]
+    assert not re.search(r"Stoppering\w*AAS\b|/assets/Stoppering", json.dumps(server.held))
+    assert server.registration()["Connected"] == "true"
+    assert [s["idShort"] for s in reconcile.old_names(server.listing("shells"))] == ["PlanarTableAAS"]      # publish.py's to retire
+
+
+def test_a_module_of_an_older_model_is_connected_with_the_aas_published_for_it(line, profiles, package, capsys):
+    """The lab's modules of 24 Dec: their profiles hold what today's aas-model does not take."""
+    server, made, placed = line
+    old = old_profiles(profiles)
+    old[0]["nameplate"] = {"ManufacturerProductDesignation": {"value": {"en": "Stoppering module"}}, "OfAnOlderModel": 1}
+    manifest = reconcile.Manifest.of({"module": "Stoppering", "profiles": old})
+    m = plugged()
+    assert made().run([m], {0: manifest}, now=1000.0) == [] and "publish.py" in m["aas"]        # nothing published for it yet
+    for env in package.shells():
+        server.publish(env)
+    there = len(server.published)
+    events = made().run([plugged()], {0: manifest}, now=1005.0)
+    assert events[0]["done"] == ["placed", "connected"] and len(server.published) == there
+    assert server.registration()["Port"] == "Port20" and placed
+    assert "older aas-model" in capsys.readouterr().err
