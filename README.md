@@ -32,6 +32,7 @@ python aas.py up                                                     # the stack
 python aas.py up --stations                                          # ... with the simulated stations
 python -m pytest tests/test_stack.py --stack --stations              # the stack as one system
 python publish.py                                                    # every AAS, created or replaced
+python publish.py --url http://<server>:8081 --robots <server> --retire-old   # the lab's: also the robot modules; AASs named as before 21 Dec go
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
 python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service (its image built here)

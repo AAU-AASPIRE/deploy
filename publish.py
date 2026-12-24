@@ -18,8 +18,16 @@ line, and the modules on their Pis.
    planar-controller's lab-places has it), so the agents and the Live view know where it works; on the lab
    register.py moves it to the place of the port it is plugged into.
 
+``--robots HOST``: also the robot modules served there (Loading, Unloading, Scrapping: modpy/robots.compose.yaml), each
+with its robot and gripper, after aas-model's description of the same modules. For the lab's server as long as the
+robots' service has no AASX files: with them the registration publishes the same. Nothing is sent to the robots.
+
 ``--only pi-modules`` publishes every module that has a Pi (each spec with a ``pi`` target), each with its
 components, described for its Pi, and nothing else: no line, products or planar table.
+
+``--retire-old`` then removes the AASs that are still named as before 21 Dec (``FillingModuleAAS``): with today's
+beside them every module would be there twice, for the agents too. They are written to a file first; without the
+option they are only listed. Orders and products somebody made on the server stay.
 
 One asset has one AAS, named after it (21 Dec): 1 and 2 describe the same table, shuttles and modules
 (``PlanarTable``, ``PlanarShuttle1``, ``StopperingModule``, ...) under the same ids, so the part published
@@ -104,6 +112,18 @@ def pi_modules() -> dict[str, dict]:
     return found
 
 
+def robot_modules(host: str) -> dict[str, dict]:
+    """The robot modules, run in Python at ``host``, each with its robot and gripper, by idShort."""
+    from modreg import pymodules
+    found = {}
+    for path in sorted((SPECS / "python").glob("*.yaml")):
+        spec = load(path)
+        for env in (model.build(p) for p in pymodules.describe_all(spec, next(iter(spec.targets)), f"opc.tcp://{host}:4840",
+                                                                    path.relative_to(LINE).as_posix())):
+            found[env["assetAdministrationShells"][0]["idShort"]] = env
+    return found
+
+
 def derived(env: dict) -> str | None:
     """The id of the Type AAS ``env``'s shell is derived from."""
     keys = (env["assetAdministrationShells"][0].get("derivedFrom") or {}).get("keys") or [{}]
@@ -132,10 +152,35 @@ def send(server: AasServer, envs: dict[str, dict]) -> None:
               f"{sum(d.startswith(('ATTACH', 'THUMBNAIL')) for d in done)} files")
 
 
+def retire(server: AasServer, remove: bool, folder: Path) -> None:
+    """The AASs named as before 21 Dec: listed, or written to a file in ``folder`` and removed with their submodels."""
+    from datetime import datetime
+    from modreg.service import b64
+    from reconcile import Ledger, Reconciler, old_names
+    old = old_names(server.listing("shells"))
+    if not old:
+        return
+    print(f"== {len(old)} AASs named as before 21 Dec: {', '.join(sorted(s['idShort'] for s in old))}")
+    if not remove:
+        print("they are still there: --retire-old removes them")
+        return
+    submodels = [server.get(f"submodels/{b64(ref['keys'][-1]['value'])}") for s in old for ref in s.get("submodels") or []]
+    kept = folder / f"retired-aas-{datetime.now():%Y%m%d-%H%M%S}.json"
+    kept.write_text(json.dumps({"assetAdministrationShells": old, "submodels": [s for s in submodels if s]}, ensure_ascii=False),
+                    encoding="utf-8")
+    line = Reconciler(server, Ledger(None), None)
+    for shell in old:
+        line.remove_shell(shell)
+    print(f"removed; they are in {kept}")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", default="http://localhost:8081", help="the AAS environment")
     parser.add_argument("--only", choices=["aas-model", "line", "modules", "pi-modules", "examples"], help="publish this part only")
+    parser.add_argument("--robots", metavar="HOST", help="also the robot modules, served at this address")
+    parser.add_argument("--retire-old", action="store_true", help="remove the AASs named as before 21 Dec, after writing them to a file")
+    parser.add_argument("--keep-in", type=Path, default=Path.cwd(), metavar="FOLDER", help="where that file goes (default: here)")
     args = parser.parse_args(argv)
     server = AasServer(args.url, timeout=30)
     if args.only in (None, "aas-model"):
@@ -155,6 +200,10 @@ def main(argv=None) -> int:
     if args.only == "pi-modules":
         print("== every module on its Pi")
         send(server, pi_modules())
+    if args.robots:
+        print(f"== the robot modules at {args.robots}")
+        send(server, robot_modules(args.robots))
+    retire(server, args.retire_old, args.keep_in)
     shells = server.listing("shells")
     print(f"{args.url} holds {len(shells)} shells")
     return 0
