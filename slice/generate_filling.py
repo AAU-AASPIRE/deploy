@@ -4,9 +4,8 @@ placed on the table as aas-model's example module is: its base where that module
 planar table's TableBase (the line's frame; since 17 Dec against the table's left edge, -240, 480, as the web UI's
 Configurator places a module: its back right corner, X towards the table).
 
-aseptic-line's execution-model branch still gives the module's points from the middle of its front (Y towards the
-table); its main gives them from the back right corner (15 Dec). Until the branch has main's spec, the points are
-moved into that frame here as main moved them: (x, y) -> (FLYWAY + y, FLYWAY / 2 - x), Z and the turns as they are.
+The point is that module's too (D81): where the vial is on a shuttle at the station, 30 mm in from the table's edge, its X
+at the station. The spec's is where the agents send a shuttle's centre, whose mount they do not know yet.
 
     python slice/generate_filling.py .cache/filling-aas
 """
@@ -22,25 +21,22 @@ from modgen.spec import Location
 from modreg import model, profile as profiles
 from modreg.frames import at, coordinates, place
 
-FLYWAY = 240.0   # a module is one flyway wide and deep
-
 
 def placed(env: dict) -> dict:
     """``env`` with its base where aas-model's example filling module has it, relative to the same coordinate (the
-    planar table's TableBase), and its points relative to the base moved from the front's middle into the back right
-    corner's frame."""
+    planar table's TableBase), and its Fill point where that module has its own."""
     from aas_model.resource_instances.modules.filling_module import filling_module
-    base = filling_module().variables.Measurements.value["Coordinates"].coordinate["ModuleBase"]
+    example = filling_module().variables.Measurements.value["Coordinates"].coordinate
+    base = example["ModuleBase"]
     keys = [k.value for k in base.RelativeTo.value.key]
     value = lambda axis: float(getattr(base, axis).value) if getattr(base, axis, None) is not None else 0.0
     env = place(env, "ModuleBase", (keys[0].removesuffix("/submodels/Variables"), keys[-1]),
                 Location(x=value("X"), y=value("Y"), rz=value("Yaw")))
-    for name, coordinate in coordinates(env).items():
-        parent = next((e for e in coordinate["value"] if e.get("idShort") == "RelativeTo"), None)
-        if name == "ModuleBase" or parent is None or parent["value"]["keys"][-1]["value"] != "ModuleBase":
-            continue
-        x, y = (float(at(coordinate, axis)["value"]) for axis in ("X", "Y"))
-        at(coordinate, "X")["value"], at(coordinate, "Y")["value"] = repr(FLYWAY + y), repr(FLYWAY / 2 - x)
+    found = coordinates(env)
+    for axis in ("X", "Y", "Yaw"):
+        at(found["Fill"], axis)["value"] = getattr(example["Fill"], axis).value
+        if axis != "Yaw":                     # the needle is above the vial
+            at(found["LinearAxisOrigin"], axis)["value"] = getattr(example["Fill"], axis).value
     return env
 
 
@@ -50,6 +46,9 @@ def main(argv=None) -> int:
     parser.add_argument("--opcua", default="opc.tcp://host.docker.internal:4840", help="the module's endpoint")
     args = parser.parse_args(argv)
     spec = load(spec_file("filling"))
+    # On the scale (D81). Stated here, not in the spec, until the agents land a shuttle too.
+    filling = spec.capabilities["Filling"].model_copy(update={"landed": True})
+    spec = spec.model_copy(update={"capabilities": {**spec.capabilities, "Filling": filling}})
     envs = [model.build(p) for p in profiles.describe_all(spec, "pc", spec_path="cell/modules/filling.yaml",
                                                          opcua=args.opcua)]
     envs[0] = placed(envs[0])
