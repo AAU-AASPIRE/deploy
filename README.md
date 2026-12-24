@@ -10,6 +10,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | The stack on the lab's research server (172.20.100.172): pull the repositories, build, start, check that every part answers | `lab_server.py` (on the server: `python3 ~/aaspire/deploy/lab_server.py deploy`), `aas/server.yaml` |
 | The server as it is now, kept whole and put back: commits, images, `.env` and every volume, in `~/snapshots/<name>` on the server. The stack stands still meanwhile; refused while the agents run | `lab_server.py snapshot --name <name>`, `snapshots`, `restore <name> --yes` |
 | The agents and the gateway on the server: what the agents are started with is `AGENTS_OPTIONS` in `aas/.env` (the lab's: `--table auto --driver pmc --pmc-ip <table> --table-mqtt mqtt://mosquitto:1883`; without it a line without shuttles). Starting them resets and homes the modules | `aas/agents.Dockerfile` (the services' image with Planar Motor's library and mono), `aas.py up --agents`, `lab_server.py deploy --agents` |
+| Is the line ready for a run, or again after one: servers, mappings, every module (homed, free, its program the one its AAS describes), open orders, stock, shuttles. Reads only; `--wait` until all is well, and how long that took | `ready.py` |
 | The stack as one system: the state store and its vocabulary, every mapping installed, a skill call from BaSyx through the DMP to a station with its state in the store, the web UI | `tests/test_stack.py` (`pytest tests/test_stack.py --stack --stations` on a stack that is up); nightly and on demand in CI (`.github/workflows/stack.yml`) |
 | Does the DMP compile every resource aas-model authors (aas-model's catalog through aas-camel-dmp's contract test); in CI with the stack test | `scripts/check_dmp_compiles_models.sh` (uv, Maven, JDK 25) |
 | Publish every AAS of the line (aas-model's instances, the example line, the modules on their Pis) | `publish.py` |
@@ -31,6 +32,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 
 ```powershell
 python aas.py up                                                     # the stack on this computer
+python ready.py --without Loading Unloading Scrapping Inspection     # is the lab's line ready for a run without these
 python aas.py up --stations                                          # ... with the simulated stations
 python -m pytest tests/test_stack.py --stack --stations              # the stack as one system
 python publish.py                                                    # every AAS, created or replaced
