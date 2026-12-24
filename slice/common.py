@@ -21,10 +21,6 @@ SEM = "https://smartproductionlab.aau.dk/semantics/"
 PROCESS = "https://smartproductionlab.aau.dk/aas/Vial2mLProcess"
 
 
-def idshort(env: dict) -> str:
-    return env["assetAdministrationShells"][0]["idShort"]
-
-
 def generated(folder: Path) -> dict[str, dict]:
     """The filling module's AASs that generate_filling.py wrote, by idShort."""
     found = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(Path(folder).glob("*.json"))}
