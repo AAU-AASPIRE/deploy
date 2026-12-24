@@ -98,6 +98,11 @@ jobs:
           ref: ${{ inputs.ref || 'main' }}
       - uses: actions/checkout@v4
         with:
+          repository: AAU-AASPIRE/planar-controller
+          path: planar-controller
+          ref: ${{ inputs.ref || 'main' }}
+      - uses: actions/checkout@v4
+        with:
           repository: AAU-AASPIRE/aseptic-line
           path: aseptic-line
           ref: ${{ inputs.ref || 'main' }}
@@ -110,7 +115,11 @@ jobs:
           "$(openssl rand -hex 12)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > deploy/aas/.env
       - name: Up, with the stations
         working-directory: deploy/aas
-        run: docker compose -f compose.yaml -f stations.yaml up -d --build --wait --wait-timeout 600
+        # state-store-vocabulary ends once it has loaded the vocabulary, which --wait takes for a failure: wait for the others.
+        run: |
+          compose="docker compose -f compose.yaml -f stations.yaml"
+          $compose up -d --build
+          $compose up -d --no-recreate --wait --wait-timeout 600 $($compose config --services | grep -vx state-store-vocabulary)
       - name: The stack test
         working-directory: deploy
         env:
