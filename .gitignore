@@ -1,3 +1,7 @@
+# The modules' AASX files (modreg package): they hold the lab's CAD, which is not public
+/modpy/manifest/
+*.aasx
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

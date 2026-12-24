@@ -4,9 +4,9 @@ reconnect (the user's choice, 22 Dec 2026; aaspire-internal design-log.md). regi
 ``--aas``.
 
 A module whose service answers (register.py found it) is **connected**. Its AASs, and its components', are those
-its manifest describes (``GET /aas``, the profiles modreg builds):
+its AASX file holds (``GET /aas``, modreg.aasx), with their pictures and their CAD:
 
-- published when the server lacks one of them or the manifest changed since the last pass that published it
+- published when the server lacks one of them or what the file says changed since the last pass that published it
   (whole: the shells and their submodels, replaced);
 - an AAS on the server of the same asset under another id is stale, and removed with its submodels;
 - its ModuleBase put where its port is (register.place_in_aas), its Registration (below) marked connected.
@@ -20,7 +20,7 @@ The Registration is a collection in the module's Variables submodel: Connected, 
 (when it was last connected or disconnected), for the agents and the web UI.
 
 What registration knows is in its ledger, a JSON file (``--state``): per asset the module, the AAS ids it
-published, the manifest's digest, where it was and when it was last seen, so a restarted registration knows
+published, the digest of its AASX file's content, where it was and when it was last seen, so a restarted registration knows
 the same.
 """
 from __future__ import annotations
@@ -31,17 +31,39 @@ import hashlib
 import json
 from pathlib import Path
 
-from register import b64, module_aas, place_in_aas
+from register import b64, place_in_aas
 
 GRACE_S = 30.0                     # not answering this long: disconnected (a Pi reboots in about a minute)
 FORGET_S = 7 * 24 * 3600.0         # disconnected this long: its AASs are removed
 REGISTRATION = "Registration"      # the collection in the module's Variables
 
 
-def digest(manifest: dict) -> str:
-    """What the manifest's profiles say, as SHA-256."""
-    return hashlib.sha256(json.dumps(manifest.get("profiles", []), sort_keys=True,
-                                     separators=(",", ":")).encode()).hexdigest()
+class Manifest:
+    """What a module service from before the AASX files (24 Dec 2026) answers: the profiles its AASs are built from. As an
+    ``aasx.Package`` to the reconciler, without pictures and CAD. For the modules whose service was not updated yet."""
+    files: dict = {}
+    _built: dict[str, list[dict]] = {}          # the AASs by the digest: building them takes seconds
+
+    def __init__(self, profiles: list[dict]):
+        self.profiles = profiles
+
+    @classmethod
+    def of(cls, answer) -> "Manifest | None":
+        profiles = answer.get("profiles") if isinstance(answer, dict) else None
+        return cls(profiles) if profiles else None
+
+    def digest(self) -> str:
+        return hashlib.sha256(json.dumps(self.profiles, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def module(self) -> str | None:
+        return next((p["id"] for p in self.profiles if p.get("aas_type") == "Module" and p.get("id")), None)
+
+    def shells(self) -> list[dict]:
+        from modreg import model
+        said = self.digest()
+        if said not in self._built:
+            self._built[said] = [model.build(p) for p in self.profiles]
+        return self._built[said]
 
 
 def at(seconds: float) -> str:
@@ -88,13 +110,13 @@ class Reconciler:
                  grace: float = GRACE_S, forget: float | None = FORGET_S):
         self.server, self.ledger, self.table, self.coordinate = server, ledger, table, coordinate
         self.grace, self.forget = grace, forget
-        self.built: dict[str, list[dict]] = {}     # a manifest's AASs by its digest: building them takes seconds
+        self.said: dict[tuple, tuple[object, str]] = {}       # by service: its package and that one's digest (megabytes to hash)
 
     # ---- one pass ------------------------------------------------------------------------------------
 
-    def run(self, found: list[dict], manifests: dict[int, dict], now: float) -> list[dict]:
-        """``found``: register.py's modules (host, module, port, place, pose); ``manifests``: each one's
-        manifest by its index in ``found``. Returns what was done, one entry per asset that changed."""
+    def run(self, found: list[dict], packages: dict[int, object], now: float) -> list[dict]:
+        """``found``: register.py's modules (host, module, port, place, pose); ``packages``: what each one's AASX
+        file holds (``modreg.aasx.Package``) by its index in ``found``. Returns what was done, one entry per asset that changed."""
         shells = self.server.listing("shells")
         by_asset = defaultdict(list)
         for shell in shells:
@@ -103,13 +125,13 @@ class Reconciler:
         events, seen = [], set()
         silent = set()              # hosts that answer, but whose AASs could not be read or written this time
         for i, m in enumerate(found):
-            manifest = manifests.get(i)
-            if not (isinstance(manifest, dict) and manifest.get("profiles")):
-                m["aas"] = "no manifest"
+            package = packages.get(i)
+            if package is None:
+                m["aas"] = "no AASX file"
                 silent.add(m.get("host"))
                 continue
             try:
-                event = self.connected(m, manifest, by_asset, held, now)
+                event = self.connected(m, package, by_asset, held, now)
             except (RuntimeError, OSError, KeyError, TypeError, ValueError) as error:
                 m["aas"] = f"failed: {error}"
                 silent.add(m.get("host"))
@@ -132,30 +154,28 @@ class Reconciler:
         self.ledger.save()
         return events
 
-    def aass(self, manifest: dict) -> list[dict]:
-        """The AASs the manifest describes, built once for as long as it stays the same."""
-        from modreg import model
+    def digest(self, m: dict, package) -> str:
+        """The package's digest, computed once for as long as the module's service gives the same one."""
+        service = (m.get("host"), m.get("module"))
+        if self.said.get(service, (None,))[0] is not package:
+            self.said[service] = (package, package.digest())
+        return self.said[service][1]
 
-        said = digest(manifest)
-        if said not in self.built:
-            self.built[said] = [model.build(p) for p in manifest["profiles"]]
-        return self.built[said]
-
-    def connected(self, m: dict, manifest: dict, by_asset: dict, held: set, now: float) -> dict:
+    def connected(self, m: dict, package, by_asset: dict, held: set, now: float) -> dict:
         from modreg.service import mapped_last
 
-        envs = self.aass(manifest)
+        envs, said = package.shells(), self.digest(m, package)
         shells = [env["assetAdministrationShells"][0] for env in envs]
-        module = module_aas(manifest) or shells[0]["id"]
+        module = package.module() or shells[0]["id"]
         mine = next((s for s in shells if s["id"] == module), shells[0])
         asset = mine["assetInformation"]["globalAssetId"]
         entry = self.ledger.assets.get(asset)
         done = []
-        changed = entry is None or entry.get("digest") != digest(manifest)
+        changed = entry is None or entry.get("digest") != said
         missing = [s["idShort"] for s in shells if s["id"] not in held]
         if changed or missing:
             for env in mapped_last(envs):
-                self.server.publish(env)
+                self.server.publish(env, package.files)
             done.append("published" if entry is None or (missing and not changed) else "replaced")
         ids = {s["id"] for s in shells}
         for shell in shells:
@@ -170,9 +190,9 @@ class Reconciler:
         if self.mark(module, registration(True, m.get("host"), m.get("port") or "", m.get("place") or "", since)):
             done.append("connected" if not (entry and entry.get("connected")) else "updated")
         self.ledger.assets[asset] = {
-            "module": manifest.get("module") or m.get("module"), "aas": module, "shells": sorted(ids),
+            "module": m.get("module"), "aas": module, "shells": sorted(ids),
             "submodels": sorted({sm["id"] for env in envs for sm in env.get("submodels", [])}),
-            "digest": digest(manifest), "host": m.get("host"), "port": m.get("port"), "place": m.get("place"),
+            "digest": said, "host": m.get("host"), "port": m.get("port"), "place": m.get("place"),
             "seen": now, "connected": True, "since": since}
         return {"asset": asset, "module": self.ledger.assets[asset]["module"], "done": done}
 

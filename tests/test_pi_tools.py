@@ -120,3 +120,17 @@ def test_the_camera_services_key_is_read_from_the_stacks_env_and_never_printed(t
     command, given = ran[-1]
     assert given == b"IMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=a=b\n"
     assert not any("a=b" in part for c, _ in ran for part in c) and "a=b" not in capsys.readouterr().out
+
+
+def test_only_the_modules_aasx_file_is_sent_and_forte_is_left_alone(monkeypatch, capsys):
+    from types import SimpleNamespace
+    aasx = pytest.importorskip("modreg.aasx")
+    sent = []
+    monkeypatch.setattr(aasx, "of", lambda profiles, title: f"PK {title} {len(profiles)}".encode())
+    monkeypatch.setattr(pi, "ssh", lambda args, command, stdin=None: sent.append((command, stdin)))
+    monkeypatch.setattr(pi, "compose", lambda args, command: sent.append((command, None)))
+    pi.aas(SimpleNamespace(spec=str(pi.SPECS / "stoppering.yaml"), target="pi", host="172.20.100.155", user="admin"))
+    (command, data), (started, _) = sent
+    assert data == b"PK Stoppering 3" and 'mv new.tmp "Stoppering.aasx"' in command and started == "up -d manifest"
+    assert "restart" not in command and "fboot" not in command
+    assert "http://172.20.100.155:8088/Stoppering.aasx" in capsys.readouterr().out

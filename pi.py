@@ -6,6 +6,7 @@
     python pi.py blink --line 17          # blink an LED on header pin 11 (GPIO17)
     python pi.py module                   # run the module (cell/modules/filling.yaml) on its Pi
     python pi.py module --spec cell/modules/stoppering.yaml --print   # show the boot file
+    python pi.py aas --spec <spec>        # only the module's AASX file (its AASs, pictures, CAD): the program runs on
     python pi.py log
     python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
     python pi.py camera                   # the inspection module's camera service (camera/), beside FORTE, on port 8001
@@ -35,7 +36,6 @@ resistor: GPIO17 (pin 11) -> 330 ohm -> LED anode, LED cathode -> GND (pin 9).
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 import socket
@@ -63,13 +63,13 @@ ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
 LEDS_DRIVER = "/sys/bus/platform/drivers/leds-gpio"
 
 def ssh(args, command, stdin=None):
-    """Run a shell command on the Pi; ``stdin`` is sent as UTF-8 bytes with LF line ends.
+    """Run a shell command on the Pi; ``stdin`` is sent as UTF-8 bytes with LF line ends (bytes as they are).
 
     A text-mode pipe on Windows would turn LF into CRLF, and FORTE's boot-file loader only ends
     a command at "/>\n" or "</Request>\n".
     """
     print(f"[{args.host}] {command.splitlines()[0]}")
-    data = stdin.encode("utf-8") if stdin is not None else None
+    data = stdin.encode("utf-8") if isinstance(stdin, str) else stdin
     subprocess.run(["ssh", f"{args.user}@{args.host}", command], input=data, check=True)
 
 
@@ -203,26 +203,30 @@ def module(args):
         return
     run(args, commands)
     print(f"{spec.module} ({args.target}) runs on {args.host}: OPC UA opc.tcp://{args.host}:4840{spec.opcua_root}")
-    manifest(args, spec)
+    aas(args, spec)
 
 
-def manifest(args, spec):
-    """The module's manifest (its profiles, modreg manifest) to ~/forte/manifest, served on port 8088
-    for the registration service's discovery (modreg serve --discover)."""
+def aas(args, spec=None):
+    """The module's AASX file (its AAS and its components', with their pictures and CAD: modreg package) to
+    ~/forte/manifest/<Module>.aasx, from where the module service (GET /aas) and port 8088 give it to the
+    registration. It replaces the one there; FORTE is not touched. (A manifest.json beside it is what a module
+    service from before 24 Dec 2026 gives instead; ``service`` updates that one and removes the file.)"""
     try:
-        from modreg import profile as profiles
+        from modreg import aasx, profile as profiles
     except ImportError as e:
-        print(f"no manifest written (modreg needs the registration extra: {e})")
+        print(f"no AASX file written (modreg needs the registration extra: {e})")
         return
-    found = {"module": spec.opcua_root.rstrip("/").rsplit("/", 1)[-1],
-             "profiles": profiles.describe_all(spec, args.target)}
+    spec = spec or load(args.spec)
+    name = spec.opcua_root.rstrip("/").rsplit("/", 1)[-1]
+    data = aasx.of(profiles.describe_all(spec, args.target), name)
     # A folder that docker compose made (for a missing bind mount) is root's: it is given back to the
     # login through a container, since the login may run containers but has no sudo without a password.
     ssh(args, 'mkdir -p ~/forte/manifest && { [ -w ~/forte/manifest ] || docker run --rm -v "$HOME/forte/manifest:/m" '
-              'busybox:1.36 chown -R "$(id -u):$(id -g)" /m; } && cat > ~/forte/manifest/manifest.json',
-        stdin=json.dumps(found))
+              'busybox:1.36 chown -R "$(id -u):$(id -g)" /m; } && cd ~/forte/manifest && cat > new.tmp && '
+              f'find . -maxdepth 1 -name "*.aasx" ! -name "{name}.aasx" -delete && mv new.tmp "{name}.aasx"',
+        stdin=data)
     compose(args, "up -d manifest")
-    print(f"manifest: http://{args.host}:8088/manifest.json")
+    print(f"{name}.aasx ({len(data) / 1e6:.1f} MB): http://{args.host}:8088/{name}.aasx")
 
 
 def service(args):
@@ -237,7 +241,9 @@ def service(args):
     # The login's ids for the container's user, and the docker group's for reading Docker's socket.
     build = "--build" if args.build_on_pi else "--no-build --force-recreate"
     ssh(args, 'cd ~/module-service && printf "UID=%s\nGID=%s\nDOCKER_GID=%s\n" "$(id -u)" "$(id -g)" '
-              f'"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d {build} && docker compose ps')
+              f'"$(stat -c %g /var/run/docker.sock)" > .env && docker compose up -d {build} && docker compose ps && '
+              'if ls ~/forte/manifest/*.aasx > /dev/null 2>&1; then rm -f ~/forte/manifest/manifest.json; '
+              'else echo "no AASX file yet: python pi.py aas --spec <its spec>"; fi')
     print(f"module service: http://{args.host}:8000/health")
 
 
@@ -309,7 +315,7 @@ def main():
     """Parse arguments and run one subcommand."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name, fn in [("install", install), ("blink", blink), ("module", module), ("log", log),
+    for name, fn in [("install", install), ("blink", blink), ("module", module), ("aas", aas), ("log", log),
                      ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service), ("camera", camera)]:
         sub = commands.add_parser(name)
         sub.set_defaults(fn=fn)

@@ -1,5 +1,6 @@
 """Offline tests of the registration from the switch (deploy/register.py): the places of places.yaml and
 what is written to a module, with the modules' services and the switch replaced by what they answer."""
+import json
 from pathlib import Path
 import sys
 
@@ -164,11 +165,45 @@ def test_the_place_goes_into_the_modules_aas_relative_to_the_tables_base_once(mo
     assert server.puts == ["ModuleBase"]
 
 
-def test_the_modules_aas_is_the_one_its_manifest_names():
-    manifest = {"module": "Capping", "profiles": [{"aas_type": "Component", "id": "c"},
-                                                 {"aas_type": "Module", "id": "https://x/aas/CappingModule"}]}
-    assert register.module_aas(manifest) == "https://x/aas/CappingModule"
-    assert register.module_aas(None) is None
+class Answer:
+    def __init__(self, status, content=b"", tag=None, kind="application/asset-administration-shell-package"):
+        self.status_code, self.ok, self.content = status, status < 400, content
+        self.headers = {"Content-Type": kind, **({"ETag": tag} if tag else {})}
+
+    def json(self):
+        return json.loads(self.content)
+
+
+def test_a_modules_aasx_file_is_fetched_again_only_when_it_changed(monkeypatch, capsys):
+    aasx = pytest.importorskip("modreg.aasx")
+    shell = {"modelType": "AssetAdministrationShell", "id": "https://x/aas/CappingModule", "idShort": "CappingModule", "assetInformation": {
+        "assetKind": "Instance", "globalAssetId": "https://x/CappingModule", "assetType": "https://x/Resource/Module/CappingModule"}}
+    file, asked = [aasx.write([{"assetAdministrationShells": [shell], "submodels": []}])], []
+
+    def get(url, timeout, headers):
+        asked.append((url, headers.get("If-None-Match")))
+        tag = f'"{len(file)}"'
+        return Answer(304, tag=tag) if headers.get("If-None-Match") == tag else Answer(200, file[-1], tag)
+
+    monkeypatch.setattr(register.requests, "get", get)
+    packages, m = register.Packages(), {"host": "172.20.100.156", "module": "Capping", "path": ""}
+    first = packages.get(m)
+    assert first.module() == "https://x/aas/CappingModule" and packages.get(m) is first
+    assert asked == [("http://172.20.100.156:8000/aas", None), ("http://172.20.100.156:8000/aas", '"1"')]
+    file.append(b"cut off")
+    assert packages.get(m) is None and "Capping: not an AASX file" in capsys.readouterr().err
+    assert packages.get(m) is None and capsys.readouterr().err == ""            # said once
+    monkeypatch.setattr(register.requests, "get", lambda *a, **k: Answer(404))
+    assert packages.get(m) is None
+
+
+def test_a_module_service_from_before_the_aasx_files_still_registers(monkeypatch):
+    pytest.importorskip("modreg.aasx")
+    said = {"module": "Capping", "profiles": [{"aas_type": "Component", "id": "c"},
+                                             {"aas_type": "Module", "id": "https://x/aas/CappingModule"}]}
+    monkeypatch.setattr(register.requests, "get", lambda *a, **k: Answer(200, json.dumps(said).encode(), kind="application/json"))
+    found = register.Packages().get({"host": "172.20.100.156", "module": "Capping", "path": ""})
+    assert found.module() == "https://x/aas/CappingModule" and found.files == {}
 
 
 def test_a_switch_that_does_not_answer_leaves_the_last_ports(monkeypatch):

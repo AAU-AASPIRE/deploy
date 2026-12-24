@@ -10,7 +10,7 @@ COPY aaspire-tools/modgen modgen
 COPY aaspire-tools/modplan modplan
 COPY aaspire-tools/modpy modpy
 COPY aseptic-line/cell/modules/python specs
-# OPC UA, and the manifest the registration service fetches (--manifest).
+# OPC UA, and the AASX files the registration service fetches (--packages).
 EXPOSE 4840 8088
 ENTRYPOINT ["python", "-m", "modpy", "serve"]
 CMD ["specs/loading.yaml", "--announce"]

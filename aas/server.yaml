@@ -20,7 +20,7 @@ services:
   # The registration (register.py, reconcile.py), on the server only: the modules round the planar table found by
   # their services' mDNS announcements and a scan of the lab's subnet, their places from the switch ports they are
   # plugged into (places.yaml), and their AASs kept in step on the AAS environment: published from their
-  # manifests, placed, marked connected or disconnected. On the host's network for mDNS; this repository mounted
+  # AASX files, placed, marked connected or disconnected. On the host's network for mDNS; this repository mounted
   # (a deploy pulls it), the registration's ledger in its volume.
   registration:
     image: lab-services:1.0

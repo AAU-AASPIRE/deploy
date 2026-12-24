@@ -181,10 +181,36 @@ def place_in_aas(aas: str, shell: str, table: str, coordinate: str, pose: dict) 
     return "written"
 
 
-def module_aas(manifest) -> str | None:
-    """The id of the module's own AAS, from its service's manifest (``GET /aas``)."""
-    profiles = manifest.get("profiles", []) if isinstance(manifest, dict) else []
-    return next((p["id"] for p in profiles if p.get("aas_type") == "Module" and p.get("id")), None)
+class Packages:
+    """The modules' AASX files (``GET /aas`` of their services), each fetched again only when it changed (its ETag)."""
+
+    def __init__(self):
+        self.had: dict[tuple[str, str], tuple[str | None, object]] = {}        # by host and path: its ETag, what it held
+
+    def get(self, m: dict, timeout: float = 15.0):
+        """The module's AASs and their files (modreg's ``aasx.Package``); None if it did not answer or has none."""
+        from modreg.aasx import NotAPackage, read          # aaspire-tools, beside this repository
+        from reconcile import Manifest
+
+        key = (m["host"], m.get("path", ""))
+        tag, held = self.had.get(key, (None, None))
+        try:
+            answer = requests.get(f"http://{key[0]}:{SERVICE_PORT}{key[1]}/aas", timeout=timeout,
+                                  headers={"If-None-Match": tag} if tag else {})
+            if answer.status_code == 304:
+                return held
+            if not answer.ok:
+                return None
+            if "json" in answer.headers.get("Content-Type", ""):       # a module service from before the AASX files
+                return Manifest.of(answer.json())
+            held = read(answer.content)
+        except NotAPackage as error:                        # said once, for as long as the file stays the same
+            print(f"{m['module']}: {error}", file=sys.stderr, flush=True)
+            held = None
+        except (requests.RequestException, ValueError):
+            return None
+        self.had[key] = (answer.headers.get("ETag"), held)
+        return held
 
 
 def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool,
@@ -242,15 +268,15 @@ def switch_hosts(sw) -> list[dict]:
     return list(known.values())
 
 
-def once(args, sw, table, by_port, reconciler=None, announced=()) -> list[dict]:
+def once(args, sw, table, by_port, reconciler=None, announced=(), packages: Packages | None = None) -> list[dict]:
     hosts = candidates(args.scan)
     hosts += [h for h in announced if h not in hosts]
     found = sorted(services(hosts), key=lambda m: (m["host"], m.get("path", "")))
     found = register(found, switch_hosts(sw), table, by_port, write=not args.dry_run, fixed=fixed_places(Path(args.places)))
     if reconciler is not None:
         with ThreadPoolExecutor(16) as pool:
-            manifests = dict(enumerate(pool.map(lambda m: ask(m["host"], f"{m.get('path', '')}/aas", 5.0), found)))
-        for event in reconciler.run(found, manifests, time.time()):
+            delivered = dict(enumerate(pool.map((packages or Packages()).get, found)))
+        for event in reconciler.run(found, delivered, time.time()):
             print(f"{event['module']}: {', '.join(event['done'])}", flush=True)
     return with_health(found)
 
@@ -326,11 +352,11 @@ def main(argv=None):
     sw = switch.Switch(args.switch, os.environ.get("SWOS_USER", "admin"), os.environ.get("SWOS_PASSWORD", ""))
     keys = ["module", "host", "port", "place", "written", *(["aas"] if reconciler else []), "health", "state", "problems"]
     announced = () if args.no_mdns else Announced()
-    shown = None
+    shown, packages = None, Packages()
     try:
         while True:
             try:
-                found = once(args, sw, table, by_port, reconciler, announced)
+                found = once(args, sw, table, by_port, reconciler, announced, packages)
             except (requests.RequestException, RuntimeError, OSError) as error:
                 if not args.watch:
                     raise

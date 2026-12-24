@@ -1,4 +1,4 @@
-"""Offline tests of the module service (deploy/module_service/service.py): its manifest, its position and how
+"""Offline tests of the module service (deploy/module_service/service.py): its AASX file, its position and how
 it judges its health, with Docker, FORTE's OPC UA server and the Pi replaced by what they answer."""
 import asyncio
 from pathlib import Path
@@ -26,9 +26,9 @@ MODULE = {"name": "Stoppering", "state": "Execute", "occupied": True, "homed": {
 @pytest.fixture
 def pi(tmp_path, monkeypatch):
     """A Pi whose FORTE runs the stoppering program; ``pi`` holds what each part answers."""
-    (tmp_path / "manifest.json").write_text('{"module": "Stoppering", "profiles": [{"id_short": "StopperingModule"}]}')
+    (tmp_path / "Stoppering.aasx").write_bytes(b"PK the file")
     (tmp_path / "forte.fboot").write_text(BOOT)
-    monkeypatch.setattr(service, "MANIFEST", tmp_path / "manifest.json")
+    monkeypatch.setattr(service, "PACKAGES", tmp_path)
     monkeypatch.setattr(service, "BOOT", tmp_path / "forte.fboot")
     monkeypatch.setattr(service, "DATA", tmp_path / "data")
     monkeypatch.setattr(service, "_last", None)
@@ -60,14 +60,19 @@ def health(client):
     return client.get("/health").json()
 
 
-def test_the_manifest_is_the_modules_aas(pi):
+def test_the_modules_aasx_file_is_its_aas_and_names_it(pi, tmp_path):
     client = TestClient(service.app)
-    assert client.get("/aas").json()["profiles"][0]["id_short"] == "StopperingModule"
+    answer = client.get("/aas")
+    assert answer.content == b"PK the file" and answer.headers["content-type"] == service.AASX
     assert client.get("/").json()["module"] == "Stoppering"
+    had = client.get("/aas", headers={"If-None-Match": answer.headers["etag"]})
+    assert had.status_code == 304 and had.content == b""
+    (tmp_path / "Stoppering.aasx").write_bytes(b"PK another file")
+    assert client.get("/aas", headers={"If-None-Match": answer.headers["etag"]}).content == b"PK another file"
 
 
-def test_no_manifest_is_a_404(pi, tmp_path):
-    (tmp_path / "manifest.json").unlink()
+def test_no_aasx_file_is_a_404(pi, tmp_path):
+    (tmp_path / "Stoppering.aasx").unlink()
     assert TestClient(service.app).get("/aas").status_code == 404
 
 
@@ -150,9 +155,9 @@ class Node:
         return self.children
 
 
-def test_without_a_manifest_the_module_is_the_object_with_a_module(pi, tmp_path, monkeypatch):
+def test_without_an_aasx_file_the_module_is_the_object_with_a_module(pi, tmp_path, monkeypatch):
     """FORTE puts Aliases and Locations below /Objects ahead of the program's own object (Filling, 15 Dec)."""
-    (tmp_path / "manifest.json").unlink()
+    (tmp_path / "Stoppering.aasx").unlink()
     objects = Node("Objects", Node("Server", Node("ServerStatus")), Node("Aliases", Node("Topics")), Node("Locations"),
                    Node("Filling", Node("Occupation"), Node("Module", Node("State"))))
 

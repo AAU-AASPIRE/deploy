@@ -2,7 +2,8 @@
 for the registration (deploy/register.py) and the dashboard (aaspire-internal plan-module-service.md).
 
     GET /            the module's name, the Pi's MAC (the switch knows it by) and these endpoints
-    GET /aas         the module's profiles (its manifest: modreg manifest, written by pi.py module)
+    GET /aas         the module's AASX file: its AAS and its components', with their pictures and CAD (written by
+                     pi.py module or pi.py aas); an ETag says which, and who has that one is answered 304
     GET /position    where it stands: its switch port, its place around the table, its pose relative to
                      the table's base (the table's AAS and coordinate); 404 until the registration set it
     PUT /position    ... as the registration found it; kept in /data across restarts
@@ -19,9 +20,9 @@ FORTE on the same Pi, its overall state only: the module's State, whether it is 
 homed, each skill's state; not its tags. The containers come from Docker's socket (read only), the
 program from FORTE's boot file, the Pi from /proc and /sys.
 
-Settings (environment): OPCUA (opc.tcp://127.0.0.1:4840), MANIFEST (/manifest/manifest.json), BOOT
-(/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock), CAMERA (http://127.0.0.1:8001/health, asked only
-where a container ``camera`` runs), ANNOUNCE (1).
+Settings (environment): OPCUA (opc.tcp://127.0.0.1:4840), PACKAGES (/manifest, the folder with <Module>.aasx),
+BOOT (/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock), CAMERA (http://127.0.0.1:8001/health, asked
+only where a container ``camera`` runs), ANNOUNCE (1).
 """
 from __future__ import annotations
 
@@ -36,13 +37,14 @@ import re
 import socket
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel
 
 OPCUA = os.environ.get("OPCUA", "opc.tcp://127.0.0.1:4840")
-MANIFEST = Path(os.environ.get("MANIFEST", "/manifest/manifest.json"))
+PACKAGES = Path(os.environ.get("PACKAGES", "/manifest"))
+AASX = "application/asset-administration-shell-package"
 BOOT = Path(os.environ.get("BOOT", "/boot/forte.fboot"))
 DATA = Path(os.environ.get("DATA", "/data"))
 CAMERA = os.environ.get("CAMERA", "http://127.0.0.1:8001/health")       # an inspection module's camera service
@@ -79,7 +81,7 @@ def announcement():
         return None
     return AsyncServiceInfo(SERVICE_TYPE, f"{host}.{SERVICE_TYPE}", port=8000, server=f"{host}.local.",
                             parsed_addresses=[at],
-                            properties={"module": manifest().get("module") or "", "mac": mac() or "", "path": "/"})
+                            properties={"module": module_name() or "", "mac": mac() or "", "path": "/"})
 
 
 @asynccontextmanager
@@ -129,11 +131,14 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def manifest() -> dict:
-    try:
-        return json.loads(MANIFEST.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+def package() -> Path | None:
+    """The module's AASX file, named after the module (its object on the OPC UA server); None before pi.py wrote it."""
+    return next(iter(sorted(PACKAGES.glob("*.aasx"))), None)
+
+
+def module_name() -> str | None:
+    found = package()
+    return found.stem if found else None
 
 
 def mac() -> str | None:
@@ -146,15 +151,20 @@ def mac() -> str | None:
 
 @app.get("/")
 def index():
-    return {"module": manifest().get("module"), "mac": mac(), "endpoints": ["/aas", "/position", "/health"]}
+    return {"module": module_name(), "mac": mac(), "endpoints": ["/aas", "/position", "/health"]}
 
 
 @app.get("/aas")
-def aas():
-    found = manifest()
-    if not found:
-        raise HTTPException(404, f"no manifest at {MANIFEST} (pi.py module writes it)")
-    return found
+def aas(request: Request):
+    found = package()
+    if found is None:
+        raise HTTPException(404, f"no AASX file in {PACKAGES} (pi.py module, or pi.py aas, writes it)")
+    stat = found.stat()
+    headers = {"ETag": f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'}
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return Response(found.read_bytes(), media_type=AASX,
+                    headers={**headers, "Content-Disposition": f'attachment; filename="{found.name}"'})
 
 
 @app.get("/position")
@@ -223,8 +233,8 @@ class Module:
         client = Client(self.url, timeout=2)
         await asyncio.wait_for(client.connect(), 3)
         self.client = client
-        self.name = manifest().get("module")
-        if not self.name:                   # no manifest: the first object below /Objects that has a Module
+        self.name = module_name()
+        if not self.name:                   # no AASX file: the first object below /Objects that has a Module
             # (FORTE also puts Aliases and Locations there, ahead of the module's own object)
             for child in await client.nodes.objects.get_children():
                 names = {(await c.read_browse_name()).Name for c in await child.get_children()}

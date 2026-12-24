@@ -1,6 +1,6 @@
 """Offline tests of keeping the modules' AASs in step (deploy/reconcile.py): a module known by its asset, its AASs
 kept and updated, marked connected or disconnected, with the AAS server held in memory and the stoppering
-module's manifest as its Pi serves it."""
+module's AASX file as its Pi serves it."""
 import base64
 import copy
 from pathlib import Path
@@ -26,12 +26,13 @@ class Server:
 
     def __init__(self):
         self.held = {"shells": {}, "submodels": {}}
-        self.published = []
+        self.published, self.files = [], {}
 
     def listing(self, kind, query=None):
         return [copy.deepcopy(item) for item in self.held[kind].values()]
 
-    def publish(self, env):
+    def publish(self, env, files=None):
+        self.files.update(files or {})
         for sm in env.get("submodels", []):
             self.held["submodels"][sm["id"]] = copy.deepcopy(sm)
         for shell in env["assetAdministrationShells"]:
@@ -67,10 +68,18 @@ class Server:
 
 
 @pytest.fixture(scope="module")
-def manifest():
-    from modreg import profile as profiles
-    spec = modgen.load(modgen.SPECS / "stoppering.yaml")
-    return {"module": "Stoppering", "profiles": profiles.describe_all(spec, "pi")}
+def profiles():
+    from modreg import profile
+    return profile.describe_all(modgen.load(modgen.SPECS / "stoppering.yaml"), "pi")
+
+
+@pytest.fixture(scope="module")
+def package(profiles):
+    """The module's AASX file, read: with drawings for pictures and without CAD, which is not public."""
+    from modreg import aasx
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("AASPIRE_CAD", "nowhere")
+        return aasx.read(aasx.of(profiles, "Stoppering"))
 
 
 @pytest.fixture
@@ -88,53 +97,54 @@ def plugged(port="Port20", place="west 1"):
             "pose": {"x": -240.0, "y": 240.0, "yaw": 0.0}}
 
 
-def test_a_new_module_is_published_with_its_components_and_marked_connected(line, manifest):
+def test_a_new_module_is_published_with_its_components_and_marked_connected(line, package):
     server, made, placed = line
     m = plugged()
-    events = made().run([m], {0: manifest}, now=1000.0)
+    events = made().run([m], {0: package}, now=1000.0)
     assert sorted(server.published) == ["StopperingArm", "StopperingLinearAxis", "StopperingModule"]
+    assert "/aasx/files/stoppering.svg" in server.files
     assert events[0]["module"] == "Stoppering" and events[0]["done"] == ["published", "placed", "connected"]
     assert server.registration() == {"Connected": "true", "Host": "172.20.100.155", "Port": "Port20",
                                      "Place": "west 1", "Since": "1970-01-01T00:16:40+00:00"}
     assert placed == [m["pose"]]
 
 
-def test_the_same_module_again_changes_nothing(line, manifest, monkeypatch):
+def test_the_same_module_again_changes_nothing(line, package, monkeypatch):
     server, made, placed = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     monkeypatch.setattr(reconcile, "place_in_aas", lambda *a: "there")
     m = plugged()
-    assert made().run([m], {0: manifest}, now=1005.0) == []           # a new registration: the ledger is its file
+    assert made().run([m], {0: package}, now=1005.0) == []           # a new registration: the ledger is its file
     assert m["aas"] == "up to date" and len(server.published) == 3
 
 
-def test_a_module_plugged_in_elsewhere_keeps_its_aas_and_gets_its_new_place(line, manifest):
+def test_a_module_plugged_in_elsewhere_keeps_its_aas_and_gets_its_new_place(line, package):
     server, made, placed = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
-    events = made().run([plugged("Port24", "north 0")], {0: manifest}, now=1100.0)
+    made().run([plugged()], {0: package}, now=1000.0)
+    events = made().run([plugged("Port24", "north 0")], {0: package}, now=1100.0)
     assert events[0]["done"] == ["placed", "updated"] and len(server.published) == 3
     assert server.registration()["Port"] == "Port24" and server.registration()["Place"] == "north 0"
     assert server.registration()["Since"] == "1970-01-01T00:16:40+00:00"      # connected all along
 
 
-def test_a_changed_manifest_replaces_the_aass(line, manifest):
+def test_a_changed_file_replaces_the_aass(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
-    changed = copy.deepcopy(manifest)
-    changed["profiles"][0].setdefault("description", "a new program")
+    made().run([plugged()], {0: package}, now=1000.0)
+    changed = copy.deepcopy(package)
+    changed.files["/aasx/files/stoppering.svg"] += b"<!-- another picture -->"
     events = made().run([plugged()], {0: changed}, now=1010.0)
     assert events[0]["done"][0] == "replaced" and len(server.published) == 6
 
 
-def test_an_aas_gone_from_the_server_is_published_again(line, manifest):
+def test_an_aas_gone_from_the_server_is_published_again(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     del server.held["shells"]["https://smartproductionlab.aau.dk/aas/StopperingArm"]
-    events = made().run([plugged()], {0: manifest}, now=1010.0)
+    events = made().run([plugged()], {0: package}, now=1010.0)
     assert events[0]["done"][0] == "published" and "StopperingArm" in server.published[3:]
 
 
-def test_an_aas_of_the_same_asset_under_another_id_is_stale_and_removed(line, manifest):
+def test_an_aas_of_the_same_asset_under_another_id_is_stale_and_removed(line, package):
     server, made, _ = line
     old = {"id": "https://old/aas/Stoppering", "idShort": "StopperingOld",
            "assetInformation": {"globalAssetId": "https://smartproductionlab.aau.dk/aas/StopperingModule"},
@@ -143,15 +153,15 @@ def test_an_aas_of_the_same_asset_under_another_id_is_stale_and_removed(line, ma
     server.held["submodels"]["https://old/sm/Skills"] = {"id": "https://old/sm/Skills", "idShort": "Skills"}
     other = {"id": "https://x/aas/Other", "idShort": "Other", "assetInformation": {"globalAssetId": "https://x/assets/Other"}}
     server.held["shells"][other["id"]] = other
-    events = made().run([plugged()], {0: manifest}, now=1000.0)
+    events = made().run([plugged()], {0: package}, now=1000.0)
     assert "removed stale StopperingOld" in events[0]["done"]
     assert old["id"] not in server.held["shells"] and "https://old/sm/Skills" not in server.held["submodels"]
     assert other["id"] in server.held["shells"]
 
 
-def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, manifest):
+def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     assert made().run([], {}, now=1000.0 + GRACE - 1) == []          # a reboot's first seconds
     events = made().run([], {}, now=1000.0 + GRACE)
     assert events == [{"asset": "https://smartproductionlab.aau.dk/aas/StopperingModule", "module": "Stoppering",
@@ -162,45 +172,45 @@ def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, ma
     assert made().run([], {}, now=1100.0) == []                        # once
 
 
-def test_a_module_that_answers_without_its_manifest_is_not_away(line, manifest, monkeypatch):
+def test_a_module_that_answers_without_its_file_is_not_away(line, package, monkeypatch):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     assert made().run([plugged()], {0: None}, now=1000.0 + GRACE) == []                 # its /aas did not answer
     server.held["shells"].clear()                                                       # to be published again
-    monkeypatch.setattr(server, "publish", lambda env: (_ for _ in ()).throw(RuntimeError("HTTP 500")))
-    assert made().run([plugged()], {0: manifest}, now=1000.0 + 2 * GRACE) == []          # not written this time
+    monkeypatch.setattr(server, "publish", lambda *given: (_ for _ in ()).throw(RuntimeError("HTTP 500")))
+    assert made().run([plugged()], {0: package}, now=1000.0 + 2 * GRACE) == []          # not written this time
     assert server.registration()["Connected"] == "true"
     assert made().run([], {}, now=1000.0 + 3 * GRACE)[0]["done"] == ["disconnected"]    # gone since
 
 
-def test_a_module_back_is_connected_again_as_the_same_module(line, manifest):
+def test_a_module_back_is_connected_again_as_the_same_module(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     made().run([], {}, now=1100.0)
-    events = made().run([plugged("Port21", "north 1")], {0: manifest}, now=1200.0)
+    events = made().run([plugged("Port21", "north 1")], {0: package}, now=1200.0)
     assert events[0]["done"] == ["placed", "connected"] and len(server.published) == 3
     assert server.registration()["Connected"] == "true" and server.registration()["Since"] == "1970-01-01T00:20:00+00:00"
 
 
-def test_a_module_away_past_forget_has_its_aass_removed(line, manifest):
+def test_a_module_away_past_forget_has_its_aass_removed(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     made().run([], {}, now=1100.0)
     events = made().run([], {}, now=1100.0 + FORGET)
     assert events[0]["done"][0].startswith("removed") and server.held["shells"] == {}
     assert made().ledger.assets == {}
 
 
-def test_a_module_without_a_manifest_is_left_alone(line):
+def test_a_module_without_an_aasx_file_is_left_alone(line):
     server, made, _ = line
     m = plugged()
-    assert made().run([m], {0: None}, now=1000.0) == [] and m["aas"] == "no manifest"
+    assert made().run([m], {0: None}, now=1000.0) == [] and m["aas"] == "no AASX file"
     assert server.held["shells"] == {}
 
 
-def test_an_aas_named_is_removed_with_its_submodels(line, manifest):
+def test_an_aas_named_is_removed_with_its_submodels(line, package):
     server, made, _ = line
-    made().run([plugged()], {0: manifest}, now=1000.0)
+    made().run([plugged()], {0: package}, now=1000.0)
     sm = len(server.held["submodels"])
     done = made().remove(["StopperingArm", "Nothing"])
     assert "Nothing: not on the server" in done
@@ -208,12 +218,25 @@ def test_an_aas_named_is_removed_with_its_submodels(line, manifest):
     assert len(server.held["submodels"]) < sm
 
 
-def test_a_watch_builds_a_manifests_aass_once(line, manifest, monkeypatch):
+def test_a_module_whose_service_was_not_updated_is_registered_from_its_profiles(line, profiles, monkeypatch):
+    """A module service from before the AASX files answers with the profiles; the AASs are built once for as long as they stay."""
     from modreg import model
     server, made, _ = line
     built, build = [], model.build
     monkeypatch.setattr(model, "build", lambda p: built.append(p) or build(p))
+    monkeypatch.setattr(reconcile.Manifest, "_built", {})
     watch = made()
     for now in (1000.0, 1005.0, 1010.0):
-        watch.run([plugged()], {0: manifest}, now=now)
-    assert len(built) == len(manifest["profiles"]) and len(server.published) == 3
+        watch.run([plugged()], {0: reconcile.Manifest.of({"module": "Stoppering", "profiles": profiles})}, now=now)
+    assert len(built) == len(profiles) and len(server.published) == 3
+    assert reconcile.Manifest.of({"module": None}) is None
+
+
+def test_a_modules_file_is_hashed_once(line, package, monkeypatch):
+    server, made, _ = line
+    hashed, digest = [], type(package).digest
+    monkeypatch.setattr(type(package), "digest", lambda self: hashed.append(1) or digest(self))
+    watch = made()
+    for now in (1000.0, 1005.0, 1010.0):
+        watch.run([plugged()], {0: package}, now=now)
+    assert len(hashed) == 1 and len(server.published) == 3
