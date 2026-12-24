@@ -1,0 +1,5 @@
+*
+!aaspire-tools/modsim
+!aaspire-tools/pyproject.toml
+!aaspire-tools/README.md
+**/__pycache__

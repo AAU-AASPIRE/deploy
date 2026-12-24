@@ -429,6 +429,31 @@ services:
     cpu_shares: 128               # of 1024 as the others have
     restart: unless-stopped
 
+  # The same lines under the lab's own control (python -m modsim in aaspire-tools): bt-controller itself on a simulated
+  # line, described by the AASs here, which it only reads. Only with the profile scheduler (python deploy/aas.py up
+  # --scheduler): built on the skill service's image and on bt-controller:main, which is not built here
+  # (docker build -t bt-controller:main bt-controller).
+  scheduler-simulation:
+    image: lab-scheduler-simulation:1.0
+    build:
+      context: ../..
+      dockerfile: deploy/aas/scheduler.Dockerfile
+      args:
+        BT_CONTROLLER: ${BT_CONTROLLER_IMAGE:-bt-controller:main}
+    container_name: lab-scheduler-simulation
+    profiles: [scheduler]
+    ports:
+      - "8099:8099"      # GET /simulate, POST /simulate/runs
+    command: ["python", "-m", "modsim", "--basyx", "http://aas-environment:8081", "--store", "http://state-store:7878",
+              "--http", "8099", "--workers", "3"]     # as many gave the times of one at a time, on 16 cores
+    cpu_shares: 128
+    mem_limit: 4g
+    init: true                    # (it starts a controller a run)
+    restart: unless-stopped
+    depends_on:
+      aas-environment:
+        condition: service_healthy
+
 volumes:
   influxdb-data:
   influxdb-config:
