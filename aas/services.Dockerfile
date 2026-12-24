@@ -9,8 +9,8 @@
 FROM python:3.12-slim
 WORKDIR /app
 RUN pip install --no-cache-dir "pydantic>=2.9,<3" "defusedxml>=0.7,<1" "pyyaml>=6,<7" "rdflib>=7,<8" \
-        "gtpyhop-core==2.0.2" "basyx-python-sdk>=2.1,<3" "zeroconf>=0.132" "asyncua>=1.1" \
-        "paho-mqtt>=2" "aiohttp>=3.9" "eclipse-zenoh==1.10.2" "pymongo>=4.13" \
+        "gtpyhop-core==2.0.2" "basyx-python-sdk>=2.1,<3" "zeroconf>=0.132,<1" "asyncua>=1.1,<3" \
+        "paho-mqtt>=2,<3" "aiohttp>=3.9,<4" "eclipse-zenoh==1.10.2" "pymongo>=4.13,<5" "requests>=2.31,<3" \
         "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/16c986011e9b6c97efe6450f52b46fa4b97abf30.zip"
 # The message schemas the pinned aas-model names (its submodule MQTTSchemas). An installed aas-model has no copy and
 # fetches them from the internet at import; with these the services start on a lab network without it.

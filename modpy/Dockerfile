@@ -3,7 +3,7 @@
 # Dockerfile.dockerignore keeps the context to what it copies):
 #   docker build -f deploy/modpy/Dockerfile -t modpy .     (in AAU-AASPIRE)
 FROM python:3.12-slim
-RUN pip install --no-cache-dir "pydantic>=2.9,<3" "pyyaml>=6,<7" "asyncua>=1.1" "zeroconf>=0.132"
+RUN pip install --no-cache-dir "pydantic>=2.9,<3" "pyyaml>=6,<7" "asyncua>=1.1,<3" "zeroconf>=0.132,<1"
 WORKDIR /modpy
 COPY aaspire-tools/modgen modgen
 # modgen reads a spec's formulas with modplan's grammar.

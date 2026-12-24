@@ -1,5 +1,6 @@
 """Offline tests of the research server's deploy script (deploy/lab_server.py): what counts as running, and the
 stack's .env."""
+import ast
 from pathlib import Path
 import re
 import subprocess
@@ -123,3 +124,19 @@ def test_the_images_carry_the_schemas_their_aas_model_names():
     if tree.returncode or not tree.stdout:
         pytest.skip("no aas-model checkout with the pinned commit beside this repository")
     assert schemas in tree.stdout
+
+
+def test_the_registrations_image_has_the_packages_it_imports():
+    """lab-registration runs register.py of this repository in the services' image (server.yaml)."""
+    dockerfile = (lab_server.STACK / "services.Dockerfile").read_text(encoding="utf-8").lower()
+    scripts = [lab_server.DEPLOY / name for name in ("register.py", "reconcile.py", "switch.py")]
+    imported = set()
+    for script in scripts:
+        for node in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imported |= {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                imported.add(node.module.split(".")[0])
+    ours = {path.stem for path in lab_server.DEPLOY.glob("*.py")} | {"modgen", "modreg"}
+    for package in imported - ours - set(sys.stdlib_module_names):
+        assert f'"{ {"yaml": "pyyaml"}.get(package, package) }' in dockerfile, package
