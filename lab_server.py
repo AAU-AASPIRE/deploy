@@ -243,8 +243,9 @@ def main(argv=None) -> int:
         return 0
     if args.command in ("deploy", "pull") and not args.no_pull:
         if pull() and args.command == "deploy":
+            # It pulls again: the new one may take a repository from another place or branch, or one more.
             print("deploy changed: going on with its new lab_server.py", flush=True)
-            os.execv(sys.executable, [sys.executable, str(DEPLOY / "lab_server.py"), "deploy", "--no-pull",
+            os.execv(sys.executable, [sys.executable, str(DEPLOY / "lab_server.py"), "deploy",
                                       "--host", host, "--wait", str(args.wait), *(["--agents"] if args.agents else []),
                                       *(["--here"] if args.here else [])])
         if args.command == "pull":

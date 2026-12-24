@@ -150,3 +150,22 @@ def test_a_state_store_without_its_vocabulary_is_said(monkeypatch):
         raise ConnectionRefusedError("refused")
     monkeypatch.setattr(aas.urllib.request, "urlopen", silent)
     assert "does not answer" in aas.vocabulary()
+
+
+def test_a_new_script_pulls_again(monkeypatch):
+    """The script that was replaced pulled by its own list of repositories: the new one goes by its own."""
+    ran = []
+
+    class Gone(Exception):
+        pass
+
+    def execv(_, command):
+        ran.extend(command)
+        raise Gone
+
+    monkeypatch.setattr(lab_server, "address", lambda: lab_server.SERVER)
+    monkeypatch.setattr(lab_server, "pull", lambda: True)
+    monkeypatch.setattr(lab_server.os, "execv", execv)
+    with pytest.raises(Gone):
+        lab_server.main(["deploy"])
+    assert "deploy" in ran and "--no-pull" not in ran
