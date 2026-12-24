@@ -169,3 +169,67 @@ def test_a_new_script_pulls_again(monkeypatch):
     with pytest.raises(Gone):
         lab_server.main(["deploy"])
     assert "deploy" in ran and "--no-pull" not in ran
+
+
+# Snapshots: tried whole on two containers on 24 Dec 2026; here what must not go wrong unseen -----------------------
+
+def container(service, image="lab-services:1.0", running=True, **mounts):
+    return {"Id": service, "Image": "sha256:1", "State": {"Running": running},
+            "Config": {"Image": image, "Labels": {"com.docker.compose.service": service}},
+            "Mounts": [{"Type": "volume", "Name": name, "Destination": "/" + where} for where, name in mounts.items()]
+            + [{"Type": "bind", "Source": "/x", "Destination": "/config"}]}
+
+
+@pytest.fixture
+def kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(lab_server, "SNAPSHOTS", tmp_path)
+    monkeypatch.setattr(lab_server, "REPOS", [])
+    calls = []
+    monkeypatch.setattr(lab_server, "run", lambda *command, **_: calls.append(command))
+    monkeypatch.setattr(lab_server, "compose", lambda *command, **_: calls.append(command))
+    return calls
+
+
+def test_a_volume_is_kept_once_by_its_place_as_one_without_a_name_gets_another():
+    found = lab_server.volumes([container("mongo", data="lab_data", configdb="4f1c"), container("backup", old="lab_data")])
+    assert found == {"backup:/old": {"volume": "lab_data", "file": "backup_old.tar.gz"},
+                     "mongo:/configdb": {"volume": "4f1c", "file": "mongo_configdb.tar.gz"}}
+
+
+def test_a_snapshot_keeps_its_images_under_a_tag_of_their_own():
+    assert lab_server.kept_tag("lab-services:1.0", "rehearsal") == "lab-services:snapshot-rehearsal-1.0"
+    assert lab_server.kept_tag("localhost:5000/dmp", "a") == "localhost:5000/dmp:snapshot-a-latest"
+
+
+def test_no_snapshot_while_the_agents_run_since_their_next_start_homes_the_axes(kept, monkeypatch):
+    monkeypatch.setattr(lab_server, "running", lambda: [container("mongo"), container("agents")])
+    with pytest.raises(SystemExit, match="agents run"):
+        lab_server.snapshot("rehearsal")
+    assert kept == []
+
+
+def test_the_stack_is_started_again_when_a_volume_cannot_be_read(kept, tmp_path, monkeypatch):
+    monkeypatch.setattr(lab_server, "running", lambda: [container("mongo", data="lab_data"), container("load", running=False)])
+    monkeypatch.setattr(lab_server, "STACK", tmp_path / "none")
+    def fails(*_, **__):
+        raise subprocess.CalledProcessError(1, "tar")
+    monkeypatch.setattr(lab_server, "tar", fails)
+    with pytest.raises(subprocess.CalledProcessError):
+        lab_server.snapshot("rehearsal")
+    assert kept[-1] == ("docker", "start", "mongo")                 # and not the one that had ended
+    assert not (tmp_path / "rehearsal").exists()                     # nothing that looks whole
+
+
+def test_a_snapshot_that_is_not_whole_is_not_restored(kept, tmp_path, monkeypatch):
+    (tmp_path / "rehearsal").mkdir()
+    (tmp_path / "rehearsal" / "snapshot.json").write_text(
+        '{"made": "x", "commits": {}, "images": {}, "services": [], "volumes": {"mongo:/data": {"volume": "v", "file": "gone.tar.gz"}}}')
+    with pytest.raises(SystemExit, match="gone.tar.gz"):
+        lab_server.restore("rehearsal", yes=True)
+    assert kept == []
+
+
+def test_the_agents_are_told_which_table_by_the_env_and_none_without():
+    text = (lab_server.STACK / "compose.yaml").read_text(encoding="utf-8")
+    agents = text[text.index("\n  agents:\n"):]
+    assert "${AGENTS_OPTIONS:-}" in agents[:agents.index("volumes:")] and "agents.Dockerfile" in agents[:900]
