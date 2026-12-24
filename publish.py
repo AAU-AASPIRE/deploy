@@ -152,6 +152,20 @@ def send(server: AasServer, envs: dict[str, dict]) -> None:
               f"{sum(d.startswith(('ATTACH', 'THUMBNAIL')) for d in done)} files")
 
 
+def orders(server: AasServer) -> list[tuple[str, str, str | None]]:
+    """The orders on the server: name, status, the product's AAS."""
+    from modreg.service import b64
+    found = []
+    for shell in server.listing("shells"):
+        for ref in shell.get("submodels") or [] if shell.get("idShort", "").startswith("Order_") else []:
+            sm = server.get(f"submodels/{b64(ref['keys'][-1]['value'])}") or {}
+            if sm.get("idShort") == "OrderInformation":
+                said = {e["idShort"]: e.get("value") for e in sm["submodelElements"]}
+                keys = [k["value"] for v in said.values() if isinstance(v, dict) for k in v.get("keys") or []]
+                found.append((said.get("Name") or shell["idShort"], said.get("Status"), next(iter(keys), None)))
+    return found
+
+
 def retire(server: AasServer, remove: bool, folder: Path) -> None:
     """The AASs named as before 21 Dec: listed, or written to a file in ``folder`` and removed with their submodels."""
     from datetime import datetime
@@ -161,6 +175,10 @@ def retire(server: AasServer, remove: bool, folder: Path) -> None:
     if not old:
         return
     print(f"== {len(old)} AASs named as before 21 Dec: {', '.join(sorted(s['idShort'] for s in old))}")
+    for order, status, product in orders(server):
+        if status in ("Released", "InProduction"):              # the agents start a released order as soon as they run
+            print(f"order {order} is {status}" + (f" and names {product}: place it again for today's product"
+                                                  if product in {s["id"] for s in old} else ""))
     if not remove:
         print("they are still there: --retire-old removes them")
         return
