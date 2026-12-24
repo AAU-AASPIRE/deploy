@@ -23,7 +23,7 @@ components, described for its Pi, and nothing else: no line, products or planar 
 
 One asset has one AAS, named after it (21 Dec): 1 and 2 describe the same table, shuttles and modules
 (``PlanarTable``, ``PlanarShuttle1``, ``StopperingModule``, ...) under the same ids, so the part published
-last replaces the other's description. BaSyx keeps them in MongoDB: a restart of the stack keeps them.
+last replaces the other's description. Each gets its picture and its 3D models from the lab's CAD (modreg.cad). BaSyx keeps them in MongoDB: a restart of the stack keeps them.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ except ImportError:                                             # the merged aas
 from aas_model.builder import build_from_model                 # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
-from modreg import model, profile as profiles                   # noqa: E402
+from modreg import cad, model, profile as profiles              # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 
 # aas-model's example AASs (examples/aas: the filling module and its components, the vial, its batch, order and
@@ -126,9 +126,10 @@ def examples() -> dict[str, dict]:
 def send(server: AasServer, envs: dict[str, dict]) -> None:
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
-        done = server.publish(env)
+        done = server.publish(*cad.dress(env))
         print(f"{names[id(env)]}: {sum(d.startswith('POST') for d in done)} created, "
-              f"{sum(d.startswith('PUT') for d in done)} replaced")
+              f"{sum(d.startswith('PUT') for d in done)} replaced, "
+              f"{sum(d.startswith(('ATTACH', 'THUMBNAIL')) for d in done)} files")
 
 
 def main(argv=None) -> int:
