@@ -1,6 +1,7 @@
 """Offline tests of the research server's deploy script (deploy/lab_server.py): what counts as running, and the
 stack's .env."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -105,3 +106,20 @@ def test_every_repository_the_stack_builds_from_is_pulled():
     for line in dockerfile.splitlines():
         if line.startswith("COPY "):
             assert line.split()[1].split("/")[0] in names
+
+
+def test_the_images_carry_the_schemas_their_aas_model_names():
+    """Without its own copy an installed aas-model fetches the schemas at import: no services without internet."""
+    pins = set()
+    for name in ("services.Dockerfile", "orders.Dockerfile"):
+        text = (lab_server.STACK / name).read_text(encoding="utf-8")
+        model, = set(re.findall(r"aas-model/archive/([0-9a-f]{40})", text))
+        schemas, = set(re.findall(r"mqtt_schemas(?:/archive/|-)([0-9a-f]{40})", text))
+        assert "ENV MQTT_SCHEMAS_DIR=" in text
+        pins.add((model, schemas))
+    (model, schemas), = pins
+    checkout = lab_server.STACK.parents[1] / "aas-model"
+    tree = subprocess.run(["git", "-C", str(checkout), "ls-tree", model, "MQTTSchemas"], capture_output=True, text=True)
+    if tree.returncode or not tree.stdout:
+        pytest.skip("no aas-model checkout with the pinned commit beside this repository")
+    assert schemas in tree.stdout
