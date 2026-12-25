@@ -18,7 +18,7 @@ line, and the modules on their Pis.
    planar-controller's lab-places has it), so the agents and the Live view know where it works; on the lab
    register.py moves it to the place of the port it is plugged into.
 
-``--robots HOST``: also the robot modules served there (Loading, Unloading, Scrapping: modpy/robots.compose.yaml), each
+``--robots HOST``: also the robot modules served there (Loading, Unloading, Rejecting: modpy/robots.compose.yaml), each
 with its robot and gripper, after aas-model's description of the same modules. For the lab's server as long as the
 robots' service has no AASX files: with them the registration publishes the same. Nothing is sent to the robots.
 

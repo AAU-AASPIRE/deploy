@@ -1,4 +1,4 @@
-"""Bench check of a robot module (Loading, Unloading, Scrapping: modpy on the research server, the robot over
+"""Bench check of a robot module (Loading, Unloading, Rejecting: modpy on the research server, the robot over
 the C3 Bridge), as bench.py is a linear axis module's. Only with someone at the robot, the smartPAD in T1 and
 the enabling switch in hand: Reset and every job move the robot. The robot keeps its own safety; this tool
 only asks the module, over its OPC UA server, as the agents do.
@@ -138,7 +138,7 @@ def skill(bench, args):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("stage", choices=["status", "reset", "skill", "clear"])
-    p.add_argument("module", help="Loading, Unloading or Scrapping")
+    p.add_argument("module", help="Loading, Unloading or Rejecting")
     p.add_argument("skill", nargs="?", help="skill: its name (Home, PickFromTray, Loading, ...)")
     p.add_argument("--host", help="default: the spec's lab target (the research server)")
     p.add_argument("--port", type=int, default=4840)

@@ -108,7 +108,7 @@ def test_each_robot_stands_in_its_modules_square():
 def test_the_robots_points_lie_over_their_corners_flyways():
     """The points of the robot modules' specs, from the bases places.yaml gives: the two are changed together."""
     from register import fixed_places
-    for module, at in (("Loading", (120.0, 120.0)), ("Unloading", (600.0, 120.0)), ("Scrapping", (600.0, 840.0))):
+    for module, at in (("Loading", (120.0, 120.0)), ("Unloading", (600.0, 120.0)), ("Rejecting", (600.0, 840.0))):
         (point,) = calibrate.spec_of(module)[1].points.values()
         assert calibrate.to_table(fixed_places()[module]["pose"], (point.location.x, point.location.y)) == pytest.approx(at)
 

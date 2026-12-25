@@ -3,7 +3,7 @@
 line's state, the stock, the shuttles out of service and the vials still on shuttles. Between two runs of the demo:
 
     python ready.py                                          # a table; ends with 1 while something is to be done
-    python ready.py --without Loading Unloading Scrapping Inspection        # a run without them
+    python ready.py --without Loading Unloading Rejecting Inspection        # a run without them
     python ready.py --before-agents                          # before the agents start: that they do not run is right
     python ready.py --wait                                   # again every 5 s until all is well, and how long that took
 

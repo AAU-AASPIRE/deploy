@@ -98,10 +98,10 @@ def test_a_robot_module_is_placed_in_its_corner_whatever_its_port(monkeypatch):
     monkeypatch.setattr(register, "ask", modules.ask)
     monkeypatch.setattr(register.requests, "put", modules.put_position)
     found = [{"host": "172.20.100.172", "module": "Loading", "mac": None, "path": "/modules/Loading"},
-             {"host": "172.20.100.172", "module": "Scrapping", "mac": None, "path": "/modules/Scrapping"}]
+             {"host": "172.20.100.172", "module": "Rejecting", "mac": None, "path": "/modules/Rejecting"}]
     done = register.register(found, [], table, by_port, write=True, fixed=fixed)
     assert [(m["place"], m["written"]) for m in done] == [("KUKA1", True), ("KUKA5", True)]
-    assert fixed["Scrapping"]["pose"] == {"x": 720.0, "y": 1200.0, "yaw": -90.0}       # between N3 and E4
+    assert fixed["Rejecting"]["pose"] == {"x": 720.0, "y": 1200.0, "yaw": -90.0}       # between N3 and E4
     url, put = modules.put[0]
     assert url == "http://172.20.100.172:8000/modules/Loading/position"
     assert put["robot"] == "KUKA1" and put["relative_to"] == ["PlanarTable", "TableBase"]

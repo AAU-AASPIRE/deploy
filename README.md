@@ -28,11 +28,11 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | The camera service of the inspection module, beside FORTE on its Pi: takes the image and gives a simulated verdict, FORTE reads it over Modbus on the Pi itself, the image goes to the image store by HTTP; port 8001 | `camera/`, `pi.py camera` |
 | The image store (SeaweedFS, S3 over HTTP, port 8333, bucket `inspection`): anyone in the lab reads an image by its address, only the camera's key writes; images of good vials are deleted after 2 days (the spec's `keep_passed_days`), those of bad ones stay | `image-store` in `aas/compose.yaml`; its key is made into `aas/.env` |
 | The modules run in Python (modpy) on a Pi | `modpy/compose.yaml` |
-| The robot modules (Loading, Unloading, Scrapping) on the research server: one modpy for the three KUKAs over the C3 Bridge, OPC UA on 4840, their module service on 172.20.100.172:8000 (`/modules/<Module>/`) | `modpy/robots.compose.yaml` |
+| The robot modules (Loading, Unloading, Rejecting) on the research server: one modpy for the three KUKAs over the C3 Bridge, OPC UA on 4840, their module service on 172.20.100.172:8000 (`/modules/<Module>/`) | `modpy/robots.compose.yaml` |
 
 ```powershell
 python aas.py up                                                     # the stack on this computer
-python ready.py --without Loading Unloading Scrapping Inspection     # is the lab's line ready for a run without these
+python ready.py --without Loading Unloading Rejecting Inspection     # is the lab's line ready for a run without these
 python aas.py up --stations                                          # ... with the simulated stations
 python -m pytest tests/test_stack.py --stack --stations              # the stack as one system
 python publish.py                                                    # every AAS, created or replaced

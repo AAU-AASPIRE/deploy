@@ -16,4 +16,4 @@ Stoppering2Module: {Stoppers:  {capacity: 7, low: 2, skills: [Stoppering]}}
 CappingModule: {Caps:      {capacity: 7, low: 2, skills: [Capping]}}
 LoadingModule: {Containers: {nest: vial-18, low: 3, skills: [Loading]}}
 UnloadingModule: {Finished:  {nest: vial-18, collect: true, low: 3, skills: [Unloading]}}
-ScrappingModule: {Rejects:   {capacity: 0, collect: true, skills: [Scrap]}}
+RejectingModule: {Rejects:   {capacity: 0, collect: true, skills: [Rejecting]}}

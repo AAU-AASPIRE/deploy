@@ -7,7 +7,7 @@ program files.
     python krl.py put KUKA1 AaspireTrial      # its .src and .dat from aseptic-line cell/robots/kuka, read back
     python krl.py get KUKA1 AaspireInfeed --out backup/   # read a program's files back from the robot
 
-KUKA1, KUKA4 and KUKA5 (or their modules' names: Loading, Unloading, Scrapping) are found in the robot
+KUKA1, KUKA4 and KUKA5 (or their modules' names: Loading, Unloading, Rejecting) are found in the robot
 modules' specs (cell/modules/python, the Robot's ``device``). The workflow around these commands, from a
 program put on a robot to its module run from our side in AUT, is aaspire-internal docs/robot-workflow.md.
 
@@ -29,7 +29,7 @@ from modgen import SPECS, load
 ROOT = Path(__file__).resolve().parents[1]
 KRL = ROOT / "aseptic-line" / "cell" / "robots" / "kuka"
 PROGRAM = "KRC:\\R1\\Program\\"
-ROBOTS = {"KUKA1": "loading", "KUKA4": "unloading", "KUKA5": "scrapping"}
+ROBOTS = {"KUKA1": "loading", "KUKA4": "unloading", "KUKA5": "rejecting"}
 
 # C3 Bridge message types (ProxyFeatures of KUKA1's bridge, 1.6): 21 a directory's names, 29 a file's
 # content written, 30 a file's content read.
