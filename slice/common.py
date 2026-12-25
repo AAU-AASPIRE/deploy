@@ -23,20 +23,33 @@ PROCESS = "https://smartproductionlab.aau.dk/aas/Vial2mLProcess"
 
 
 class Module(NamedTuple):
-    """A module of aseptic-line simulated on this PC (cell/sim/run_module.py), by its spec's name."""
+    """A module of aseptic-line simulated on this PC, by its spec's name: in FORTE (cell/sim/run_module.py), or in Python
+    where its spec is one of cell/modules/python (python -m modpy serve)."""
     capability: str
     point: str                  # of its spec: where the vial stands
     landed: bool                # the shuttle lands for it (D81)
     opcua: int                  # run_module.py --opcua-port
-    management: int             # run_module.py --mgmt-port
+    management: int | None      # run_module.py --mgmt-port; None: run by modpy
     example: str                # aas-model's module at the same place (its RESOURCE_FACTORIES), and its point
     example_point: str = "Process"
+    type: str | None = None     # its Type AAS, where the spec names none
+    described: bool = False     # what it does is described as aas-model's module does it (a robot's: from nest to shuttle)
 
 
 MODULES = {"filling": Module("Filling", "Fill", True, 4840, 61499, "fillingModule", "Fill"),
            "stoppering": Module("Stoppering", "Press", True, 4841, 61511, "stopperingModule"),
            "capping": Module("Capping", "Crimp", False, 4843, 61512, "cappingModule"),      # 4842 is the planar table's
-           "inspection": Module("Inspection", "Inspect", False, 4844, 61513, "inspectionModule")}
+           "inspection": Module("Inspection", "Inspect", False, 4844, 61513, "inspectionModule"),
+           # The robots' modules: one modpy serves the three.
+           "loading": Module("Loading", "Place", False, 4845, None, "loadingModule", type="LoadingModule", described=True),
+           "unloading": Module("Unloading", "Pick", False, 4845, None, "unloadingModule", type="UnloadingModule", described=True),
+           "rejecting": Module("Rejecting", "Pick", False, 4845, None, "rejectingModule", type="RejectingModule", described=True)}
+
+
+def spec_path(name: str) -> str:
+    """A module's spec, from aseptic-line."""
+    from modgen import spec_file
+    return spec_file(name).relative_to(WORKSPACE / "aseptic-line").as_posix()
 
 
 def generated(folder: Path) -> dict[str, dict]:

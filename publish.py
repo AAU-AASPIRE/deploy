@@ -70,15 +70,17 @@ BESIDE_THE_LINE = {SPECS / "stoppering-2.yaml": ("north", 0)}
 
 def aas_model_instances() -> dict[str, dict]:
     """aas-model's lab resources, each as an AAS environment, by idShort."""
-    found = {}
-    for make in RESOURCE_FACTORIES.values():
-        store = build_from_model(make())
-        # The items of a SubmodelElementList carry their idShort in a temporary Property on the way
-        # through the conversion; it must not be published (the DMP refuses the mapping that has it).
-        strip_temp_id_short_attributes(store)
-        env = json.loads(json_serialization.object_store_to_json(store))
-        found[env["assetAdministrationShells"][0]["idShort"]] = env
-    return found
+    envs = [environment(make()) for make in RESOURCE_FACTORIES.values()]
+    return {env["assetAdministrationShells"][0]["idShort"]: env for env in envs}
+
+
+def environment(resource) -> dict:
+    """One of aas-model's resources as an AAS environment."""
+    store = build_from_model(resource)
+    # The items of a SubmodelElementList carry their idShort in a temporary Property on the way
+    # through the conversion; it must not be published (the DMP refuses the mapping that has it).
+    strip_temp_id_short_attributes(store)
+    return json.loads(json_serialization.object_store_to_json(store))
 
 
 def modules_beside_the_line() -> dict[str, dict]:

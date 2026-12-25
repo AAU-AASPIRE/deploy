@@ -4,8 +4,7 @@ Phase 7's end-to-end run: a batch of vials through the line's modules, simulated
 called through BaSyx and the DMP by bt-controller, planned by pddl-planner from the live state store.
 Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 
-1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP, and the simulated modules for loading,
-   unloading and rejecting).
+1. The stack: `python aas.py up` (the state store, BaSyx, the DMP).
 2. The modules, each in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it), from
    `aseptic-line`, the ports as in `common.MODULES`:
 
@@ -14,7 +13,10 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
    python cell/sim/run_module.py cell/modules/stoppering.yaml --opcua-port 4841 --mgmt-port 61511
    python cell/sim/run_module.py cell/modules/capping.yaml --opcua-port 4843 --mgmt-port 61512
    python cell/sim/run_module.py cell/modules/inspection.yaml --opcua-port 4844 --mgmt-port 61513
+   python -m modpy serve cell/modules/python/loading.yaml cell/modules/python/unloading.yaml cell/modules/python/rejecting.yaml --port 4845
    ```
+
+   The last serves the three robots' modules in Python (modpy) with the robots simulated: without `--live` it reaches none.
 3. `python slice/generate_modules.py .cache/modules-aas`: the modules' AASs, reached at `host.docker.internal`.
 4. `python slice/publish_slice.py .cache/modules-aas`: aas-model's instances and examples, the generated
    modules in place of theirs. Wait until the DMP has applied it (`repairPending` false). A controller that ran

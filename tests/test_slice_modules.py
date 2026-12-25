@@ -1,0 +1,49 @@
+"""The AASs of the modules simulated on this PC (slice/generate_modules.py): a robot's module is called as Martin's program
+has it and does what aas-model's module does, so that the planner can load, unload and reject with it."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+pytest.importorskip("aas_model")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "slice"))
+common = pytest.importorskip("common")
+if not (common.WORKSPACE / "aseptic-line" / "cell" / "modules" / "python").is_dir():
+    pytest.skip("aseptic-line is not beside this repository", allow_module_level=True)
+
+LAB = common.SEM
+
+
+def child(element: dict, *names: str) -> dict:
+    for name in names:
+        element = next(e for e in element.get("value", element.get("submodelElements")) if e["idShort"] == name)
+    return element
+
+
+def test_a_robots_module_does_what_aas_models_does_and_is_called_as_its_program_is():
+    from generate_modules import generate
+    module, *components = generate("loading", "plc")
+    shell = module["assetAdministrationShells"][0]
+    assert shell["id"].endswith("/aas/LoadingModule") and shell["derivedFrom"]["keys"][0]["value"].endswith("/types/LoadingModule")
+    assert len(components) == 2                                        # the robot and its gripper
+    sm = {s["idShort"]: s for s in module["submodels"]}
+    loading = child(sm["CapabilityDescription"], "OfferedCapabilities", "Loading")
+    relations = child(loading, "CapabilityRelations")
+    # From the nest to the shuttle, as the planner needs it; the spec alone says neither.
+    assert {s["idShort"] for s in child(loading, "SubjectSet")["value"]} == {"Resource", "Unit", "Task", "Shuttle", "Nest"}
+    assert f"{LAB}HeldBy" in json.dumps(child(relations, "EffectSet", "End"))
+    # Called as the generated module: its Start under the task's session, which the module has to serve meanwhile.
+    inputs = child(relations, "SkillInvocation", "Inputs")["value"]
+    sent = {child(i, "Variable")["value"]["keys"][-1]["value"]: child(i, "ValueReference")["value"]["keys"][-2:] for i in inputs}
+    assert set(sent) == {"Session", "Slot", "Nest"} and sent["Session"][-1]["value"] == "Task"
+    assert child(relations, "ConditionSet", "Invariant")["value"]
+    # Which slot is the robot program's to count, not the plan's to choose.
+    slot = child(loading, "PropertySet", "Slot", "Value")
+    assert (slot["modelType"], float(slot["value"])) == ("Property", 0.0) and "max" not in slot
+    # Where the shuttle stands: the module's own point, its place kept as state.
+    said = json.dumps(relations)
+    assert '"value": "Place"' in said and '"value": "Process"' not in said
+    assert {"PlaceX", "PlaceY", "PlaceYaw"} <= {v["idShort"] for v in child(sm["Variables"], "Knowledge")["value"]}
