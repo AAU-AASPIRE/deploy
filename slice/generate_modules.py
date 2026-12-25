@@ -11,6 +11,10 @@ A robot's module takes a unit from a nest to a shuttle or back. modreg writes a 
 a spec knows no nest and no carrier: its Loading would need the vial on the shuttle already and change nothing. So what these
 three do is described as aas-model's modules describe it (``described``); how they are called stays the generated module's.
 
+A module that fills, stoppers or caps uses up a liquid, stoppers or caps. Its program does not know how many it has, so its
+spec does not say it and modreg does not write it: what it is loaded with, how much is left and what each call takes come
+from aas-model's module too (``stocked``, plan D84).
+
     python slice/generate_modules.py .cache/modules-aas
     python slice/generate_modules.py .cache/modules-aas --module filling
 """
@@ -51,19 +55,97 @@ def placed(env: dict, module: common.Module) -> dict:
     return env
 
 
+def capabilities(env: dict) -> dict[tuple[str, str], dict]:
+    """The capabilities an AAS describes, by their set and idShort."""
+    description = next(s for s in env["submodels"] if s["idShort"] == "CapabilityDescription")
+    return {(held["idShort"], c["idShort"]): c for held in description["submodelElements"] for c in held["value"]}
+
+
+def child(of: dict | None, *names: str) -> dict | None:
+    """The element at ``names`` below ``of``; None where there is none."""
+    for name in names:
+        of = next((e for e in of["value"] if e.get("idShort") == name), None) if of else None
+    return of
+
+
+MATERIAL_AMOUNT = f"{common.SEM}MaterialAmount"
+
+
+def about(term: dict) -> str | None:
+    """The property a relation or an effect is about: its Fluent's meaning (None for a OneOf)."""
+    said = (child(term, "Term_00") or {}).get("supplementalSemanticIds") or []
+    return said[0]["keys"][-1]["value"] if said else None
+
+
+def stocked(env: dict, module: common.Module) -> dict:
+    """``env`` with what aas-model's module of that name says of the material it uses up: what it is loaded with
+    (Parameters/MaterialLoad, and the mapping that puts it into the state store), what is known of it (Variables/Knowledge), and
+    what its capability needs of it and takes. A term that reads a variable of the call reads the generated module's: the one
+    its effects read for the same property (the unit's FillWeight is the weight the call answers, whatever each names it)."""
+    from aas_model.resource_template.resources import stock
+    from publish import environment
+    example = environment(aas_models(module))
+    theirs, ours = ({s["idShort"]: s for s in of["submodels"]} for of in (env, example))
+    offered = ("OfferedCapabilities", module.capability)
+    generated, stated = capabilities(env)[offered], capabilities(example)[offered]
+
+    def read(capability: dict) -> dict[str, list]:
+        """What each End effect that takes over a variable of the call reads, by the property it changes."""
+        end = child(capability, "CapabilityRelations", "EffectSet", "End")
+        values = {about(t): child(t, "Term_01") for t in end["value"]}
+        return {p: v["value"]["keys"] for p, v in values.items() if v and v["modelType"] == "ReferenceElement"
+                and any(k["type"] == "Operation" for k in v["value"]["keys"])}
+
+    called, variables = read(generated), read(stated)
+    own = {json.dumps(keys): called[p] for p, keys in variables.items() if p in called and p != MATERIAL_AMOUNT}
+
+    def of_the_call(element):
+        if isinstance(element, list):
+            return [of_the_call(e) for e in element]
+        if not isinstance(element, dict):
+            return element
+        keys = element.get("keys")
+        if keys and any(k["type"] == "Operation" for k in keys):
+            if json.dumps(keys) not in own:
+                raise ValueError(f"{module.capability}: no effect of the module says which variable is aas-model's {keys[-1]['value']}")
+            return {**element, "keys": own[json.dumps(keys)]}
+        return {k: of_the_call(v) for k, v in element.items()}
+
+    relations = child(generated, "CapabilityRelations")
+    for held, phase in (("ConditionSet", "Pre"), ("EffectSet", "Start"), ("EffectSet", "End")):
+        example_phase = child(stated, "CapabilityRelations", held, phase)
+        terms = [of_the_call(t) for t in example_phase["value"] if about(t) == MATERIAL_AMOUNT] if example_phase else []
+        if not terms:
+            continue
+        into = child(relations, held, phase)
+        if into is None:
+            into = {**example_phase, "value": []}
+            child(relations, held)["value"].insert(0, into)
+        for term in terms:
+            into["value"].append({**term, "idShort": f"Term_{len(into['value']):02d}"})
+            for subject in child(stated, "SubjectSet")["value"]:        # one only these terms name (the liquid's density)
+                if f'"{subject["idShort"]}"' in json.dumps(term) and child(generated, "SubjectSet", subject["idShort"]) is None:
+                    child(generated, "SubjectSet")["value"].append(subject)
+
+    knowledge = lambda of: next(e for e in of["Variables"]["submodelElements"] if e["idShort"] == "Knowledge")  # noqa: E731
+    knowledge(theirs)["value"] += [v for v in knowledge(ours)["value"] if v["idShort"] in stock()]
+    parameters = ours["Parameters"]                                     # what it holds; where it stands is its base (placed)
+    parameters["submodelElements"] = [e for e in parameters["submodelElements"] if e["idShort"] == "MaterialLoad"]
+    env["submodels"].append(parameters)
+    shell = env["assetAdministrationShells"][0]
+    shell["submodels"].append({**shell["submodels"][0], "keys": [{"type": "Submodel", "value": parameters["id"]}]})
+    mappings = lambda of: of["AssetInterfacesMappingConfiguration"]["submodelElements"][0]["value"]  # noqa: E731
+    (mirrored,) = [m for m in mappings(ours) if f'"{parameters["id"]}"' in json.dumps(m)]
+    mappings(theirs).append(mirrored)
+    return env
+
+
 def described(env: dict, module: common.Module, given: dict[str, float]) -> dict:
     """``env`` with its capabilities described as aas-model's module of that name describes them: who takes part
     (SubjectSet), what they need and change, and their nominal duration. What calls them stays: the skill that realizes each,
     its SkillInvocation, and that the module serves the task meanwhile (the Invariant). ``given``: the skill's parameters that
     are no choice of the plan's (a Range would be one), with the values sent."""
     from publish import environment
-
-    def capabilities(of: dict) -> dict[tuple[str, str], dict]:
-        description = next(s for s in of["submodels"] if s["idShort"] == "CapabilityDescription")
-        return {(held["idShort"], c["idShort"]): c for held in description["submodelElements"] for c in held["value"]}
-
-    def child(of: dict, name: str) -> dict | None:
-        return next((e for e in of["value"] if e["idShort"] == name), None)
 
     def put(into: dict, name: str, element: dict | None) -> None:
         into["value"] = [e for e in into["value"] if e["idShort"] != name] + ([element] if element else [])
@@ -122,6 +204,8 @@ def generate(name: str, host: str) -> list[dict]:
         # Which slot of which nest: 0, the robot's program counts them (the spec's default).
         given = {p: decl.default for p, decl in spec.composites[module.capability].parameters.items()}
         env = described(env, module, given)
+    if module.stock:
+        env = stocked(env, module)
     return [env, *envs[1:]]
 
 

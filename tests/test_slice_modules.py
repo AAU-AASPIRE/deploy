@@ -47,3 +47,74 @@ def test_a_robots_module_does_what_aas_models_does_and_is_called_as_its_program_
     said = json.dumps(relations)
     assert '"value": "Place"' in said and '"value": "Process"' not in said
     assert {"PlaceX", "PlaceY", "PlaceYaw"} <= {v["idShort"] for v in child(sm["Variables"], "Knowledge")["value"]}
+
+
+def terms(relations: dict, held: str, phase: str) -> list[dict]:
+    """The terms of a phase about how much the module has left."""
+    found = next((e for e in child(relations, held)["value"] if e["idShort"] == phase), {"value": []})
+    return [t for t in found["value"] if f"{LAB}MaterialAmount" in json.dumps(t.get("value", [{}])[0])]
+
+
+def operands(term: dict) -> list[str]:
+    """What a term's operand reads or says."""
+    operand = child(term, "Term_01")
+    if operand["modelType"] == "SubmodelElementCollection":
+        return [a["second"]["keys"][-1]["value"] for a in child(operand, "Arguments")["value"]]
+    return [operand["value"]["keys"][-1]["value"] if operand["modelType"] == "ReferenceElement" else operand["value"]]
+
+
+def unresolved(env: dict) -> list[str]:
+    """The references to an element of the module's own that is not there."""
+    submodels = {s["id"]: s for s in env["submodels"]}
+    missing = []
+
+    def walk(element) -> None:
+        if isinstance(element, list):
+            for e in element:
+                walk(e)
+        elif isinstance(element, dict):
+            keys = element.get("keys") or []
+            if keys and keys[0]["value"] in submodels and keys[0]["type"] == "Submodel":
+                at = submodels[keys[0]["value"]].get("submodelElements", [])
+                for key in keys[1:]:
+                    variables = [] if isinstance(at, list) else [v["value"] for kind in ("inputVariables", "outputVariables",
+                                                                                          "inoutputVariables") for v in at.get(kind) or []]
+                    children = at if isinstance(at, list) else variables or at.get("value") or []
+                    at = next((e for i, e in enumerate(children) if key["value"] in (e.get("idShort"), str(i))), None)
+                    if at is None:
+                        missing.append("/".join(k["value"] for k in keys))
+                        break
+            for e in element.values():
+                walk(e)
+
+    walk(env["submodels"])
+    return missing
+
+
+@pytest.mark.parametrize("name, needs, takes, corrects, subjects", [
+    ("filling", ["RequiredFillVolume"], ["Volume"], ["FillWeight", "RequiredDensity", "Volume"], {"RequiredDensity"}),
+    ("stoppering", ["1.0"], ["1.0"], None, set()),
+    ("capping", ["1.0"], ["1.0"], None, set()),
+])
+def test_a_module_that_uses_up_a_material_says_what_it_holds_and_takes_of_it(name, needs, takes, corrects, subjects):
+    """Its program knows nothing of it, so its spec does not say it; what the filling module weighs corrects the count."""
+    from generate_modules import generate
+    module = generate(name, "plc")[0]
+    sm = {s["idShort"]: s for s in module["submodels"]}
+    load = {e["idShort"]: e.get("value") for e in child(sm["Parameters"], "MaterialLoad")["value"]}
+    assert load["Material"] and load["Lot"] and float(load["Amount"]) > 0
+    assert [e["idShort"] for e in sm["Parameters"]["submodelElements"]] == ["MaterialLoad"]
+    assert sm["Parameters"]["id"] in [r["keys"][-1]["value"] for r in module["assetAdministrationShells"][0]["submodels"]]
+    known = {v["idShort"]: v for v in child(sm["Variables"], "Knowledge")["value"]}
+    assert {"Material", "MaterialLot", "MaterialAmount"} <= known.keys()
+    assert float(child(known["MaterialAmount"], "Initial")["value"]) == float(load["Amount"])
+    offered = child(sm["CapabilityDescription"], "OfferedCapabilities", common.MODULES[name].capability)
+    relations = child(offered, "CapabilityRelations")
+    (left,), (used,), measured = (terms(relations, *of) for of in (("ConditionSet", "Pre"), ("EffectSet", "Start"), ("EffectSet", "End")))
+    assert (operands(left), operands(used)) == (needs, takes)
+    assert [operands(t) for t in measured] == ([corrects] if corrects else [])
+    assert subjects <= {s["idShort"] for s in child(offered, "SubjectSet")["value"]}
+    for held in child(relations, "ConditionSet")["value"] + child(relations, "EffectSet")["value"]:
+        names = [t["idShort"] for t in held["value"]]
+        assert len(names) == len(set(names)), held["idShort"]
+    assert unresolved(module) == []

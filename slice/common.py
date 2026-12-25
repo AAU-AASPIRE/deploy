@@ -34,11 +34,12 @@ class Module(NamedTuple):
     example_point: str = "Process"
     type: str | None = None     # its Type AAS, where the spec names none
     described: bool = False     # what it does is described as aas-model's module does it (a robot's: from nest to shuttle)
+    stock: bool = False         # it uses up a material: what it holds and takes of it is described as aas-model's module does it
 
 
-MODULES = {"filling": Module("Filling", "Fill", True, 4840, 61499, "fillingModule", "Fill"),
-           "stoppering": Module("Stoppering", "Press", True, 4841, 61511, "stopperingModule"),
-           "capping": Module("Capping", "Crimp", False, 4843, 61512, "cappingModule"),      # 4842 is the planar table's
+MODULES = {"filling": Module("Filling", "Fill", True, 4840, 61499, "fillingModule", "Fill", stock=True),
+           "stoppering": Module("Stoppering", "Press", True, 4841, 61511, "stopperingModule", stock=True),
+           "capping": Module("Capping", "Crimp", False, 4843, 61512, "cappingModule", stock=True),      # 4842 is the planar table's
            "inspection": Module("Inspection", "Inspect", False, 4844, 61513, "inspectionModule"),
            # The robots' modules: one modpy serves the three.
            "loading": Module("Loading", "Place", False, 4845, None, "loadingModule", type="LoadingModule", described=True),
