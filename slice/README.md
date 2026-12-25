@@ -4,7 +4,7 @@ Phase 7's end-to-end run: a batch of vials through the line's modules, simulated
 called through BaSyx and the DMP by bt-controller, planned by pddl-planner from the live state store.
 Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 
-1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP, and the stations for loading,
+1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP, and the simulated modules for loading,
    unloading and rejecting).
 2. The modules, each in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it), from
    `aseptic-line`, the ports as in `common.MODULES`:

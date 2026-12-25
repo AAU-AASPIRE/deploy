@@ -4,8 +4,8 @@ runs in Docker), placed on the table as aas-model's module of that name is: its 
 relative to the planar table's TableBase (the line's frame; since 17 Dec against the table's left edge, as the web UI's
 Configurator places a module: its back right corner, X towards the table).
 
-The point is that module's too (D81): where the vial is on a shuttle at the station, 30 mm in from the table's edge, its X
-at the station. The spec's is where the agents send a shuttle's centre, whose mount they do not know yet.
+The point is that module's too (D81): where the vial is on a shuttle at the module, 30 mm in from the table's edge, its X
+at the module. The spec's is where the agents send a shuttle's centre, whose mount they do not know yet.
 
     python slice/generate_modules.py .cache/modules-aas
     python slice/generate_modules.py .cache/modules-aas --module filling

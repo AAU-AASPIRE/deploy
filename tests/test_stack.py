@@ -4,16 +4,16 @@ Run against a stack that is up (`python aas.py up --stations`), with the reposit
 
     python -m pytest tests/test_stack.py --stack
 
-It publishes aas-model's AASs of the stations, the planar table, its shuttles and the filling line (from aas-model
+It publishes aas-model's AASs of the modules, the planar table, its shuttles and the filling line (from aas-model
 beside this repository, not the one installed), and checks, in order:
 
 1. the state store answers and holds the lab vocabulary (state-store, ontologies);
 2. the DMP installs every mapping of every published AAS (aas-model, aas-camel-dmp);
-3. a skill call goes from BaSyx through the DMP to a simulated station and back, and the station's state reaches the
+3. a skill call goes from BaSyx through the DMP to a simulated module and back, and the module's state reaches the
    state store: Occupy puts the task in OccupiedBy (D50), Release clears it (station-simulator, the DMP's state sinks);
 4. the web UI answers and proxies the DMP's status for its AIMC plugin (basyx-aas-web-ui).
 
-Without --stack every test is skipped; without the stations (`--stations`), 3 is.
+Without --stack every test is skipped; without the modules (`--stations`), 3 is.
 """
 from __future__ import annotations
 
@@ -36,9 +36,9 @@ STORE = os.environ.get("STATE_STORE_URL", "http://localhost:7878")
 WEB_UI = os.environ.get("WEB_UI_URL", f"http://localhost:{os.environ.get('WEB_UI_PORT', '3000')}")
 BASE = "https://smartproductionlab.aau.dk"
 LAB = f"{BASE}/semantics/"
-STATION = f"{BASE}/aas/LoadingModule"
-# The line's resources aas-model describes and the simulated stations run.
-PUBLISHED = ("stopperingStation", "cappingStation", "loadingStation", "unloadingStation",
+MODULE = f"{BASE}/aas/LoadingModule"
+# The line's resources aas-model describes and the simulated modules run.
+PUBLISHED = ("stopperingModule", "cappingModule", "loadingModule", "unloadingModule",
              "PlanarTable", "PlanarShuttle1", "PlanarShuttle2", "PlanarShuttle3", "AAUFillingLine")
 
 
@@ -131,14 +131,14 @@ def test_the_dmp_installs_every_mapping_of_the_published_aass(published):
     assert count >= 20
 
 
-def test_a_skill_call_reaches_the_station_and_its_state_the_store(published, request):
+def test_a_skill_call_reaches_the_module_and_its_state_the_store(published, request):
     if not request.config.getoption("--stations"):
-        pytest.skip("the stations are not up (aas.py up --stations, pytest --stack --stations)")
-    skills = f"{AAS}/submodels/{b64(STATION + '/submodels/Skills')}/submodel-elements"
+        pytest.skip("the modules are not up (aas.py up --stations, pytest --stack --stations)")
+    skills = f"{AAS}/submodels/{b64(MODULE + '/submodels/Skills')}/submodel-elements"
     task = f"https://smartproductionlab.aau.dk/aas/StackTestProcess/tasks/{uuid.uuid4()}"   # the occupant (D50)
     call = {"inputArguments": [], "clientTimeoutDuration": "PT30S", "inoutputArguments": [
         {"value": {"modelType": "Property", "idShort": "Uuid", "valueType": "xs:string", "value": task}}]}
-    query = (f'SELECT ?o WHERE {{ GRAPH ?g {{ <{STATION}> <{LAB}OccupiedBy> ?o }} }}')
+    query = (f'SELECT ?o WHERE {{ GRAPH ?g {{ <{MODULE}> <{LAB}OccupiedBy> ?o }} }}')
 
     def occupied_by():
         return [b["o"]["value"] for b in sparql(query)["results"]["bindings"]]
@@ -150,7 +150,7 @@ def test_a_skill_call_reaches_the_station_and_its_state_the_store(published, req
         return {v["value"]["idShort"]: v["value"].get("value") for v in answer.get("outputArguments") or []}
 
     assert until(lambda: answered("Occupy").get("State") == "SUCCESS", 60, "Occupy answered SUCCESS")
-    until(lambda: occupied_by() == [task], 30, "the store says the station serves the task")
+    until(lambda: occupied_by() == [task], 30, "the store says the module serves the task")
     assert answered("Release").get("State") == "SUCCESS"
     until(lambda: occupied_by() == [], 30, "OccupiedBy cleared")
 
