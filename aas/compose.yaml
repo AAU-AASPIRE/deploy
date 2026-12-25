@@ -415,17 +415,25 @@ services:
       aas-environment:
         condition: service_healthy
 
-  # The line's state, its unit mode and its commands (start, hold, unhold, stop, abort, reset, mode) for the web UI, given to the
-  # agents as people's orders over the router (python -m aaspire_mas.gateway): with the profile agents.
+  # The line's state, its unit mode and its commands (start, hold, unhold, stop, abort, reset, mode) for the web UI
+  # (python -m aaspire_mas.gateway): with the profile agents or orders. Under the agents they are given to them as people's
+  # orders over the router; under the behaviour tree to bt-controller and the order manager, and the state and the machines
+  # are read there. Who is in charge is switched in the web UI and kept by the router; LINE_ORCHESTRATOR (mas or bt) says it
+  # where nothing is kept (aas.py up --orders without --agents: bt).
   # A process of its own beside the agents: it holds nothing of theirs and restarts on its own.
   gateway:
     image: lab-services:1.0
     pull_policy: never            # built for skill-service
     container_name: lab-gateway
-    profiles: [agents]
+    profiles: [agents, orders]
     ports:
       - "8096:8096"      # GET /line, POST /line/command, POST /line/orchestrator, POST /line/stock
-    command: ["python", "-m", "aaspire_mas.gateway", "--connect", "tcp/zenohd:7447", "--http", "8096"]
+    command: ["python", "-m", "aaspire_mas.gateway", "--connect", "tcp/zenohd:7447", "--http", "8096",
+              "--orchestrator", "${LINE_ORCHESTRATOR:-mas}",
+              "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}", "--orders", "http://modorder:8096",
+              "--store", "http://state-store:7878", "--aas", "http://aas-environment:8081"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # whether the modules simulated on this computer answer
     restart: unless-stopped
     depends_on:
       zenohd:

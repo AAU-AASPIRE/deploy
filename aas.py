@@ -2,7 +2,8 @@
 
     python aas.py up          # write the secrets to aas/.env if there are none, start it all
     python aas.py up --agents # ... with the line's agents (the multi-agent orchestrator)
-    python aas.py up --orders # ... with the order manager (modorder; the web UI's Orders module), on bt-controller
+    python aas.py up --orders # ... with the order manager (modorder; the web UI's Orders module), on bt-controller, and the
+                              # line's gateway, for the commands in the web UI's Live view
     python aas.py up --scheduler         # ... with the web UI's simulation under the lab's scheduler (needs the image bt-controller:main)
     python aas.py up --stations          # ... with the simulated PackML stations (station-simulator, aas/stations.yaml)
     python aas.py up --stations --camera # ... and the inspection station, which needs a camera
@@ -18,8 +19,8 @@ series, and execution, the controller's trace),
 the inspection images http://localhost:8333/inspection/... (S3; the cameras' key in aas/.env),
 the state store http://localhost:7878 (SPARQL: /query, /update),
 skill service http://localhost:8090 (the web UI's matching and planning), with --agents their orders
-at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd) and the line's gateway on 8096; with
---orders the order manager at http://localhost:8098. The simulation service is on 8097, that of the lab's own
+at http://localhost:8095/orders; the agents' Zenoh router on 7447 (lab-zenohd); with --agents or --orders the line's
+gateway on 8096, with --orders the order manager at http://localhost:8098. The simulation service is on 8097, that of the lab's own
 scheduler, with --scheduler, on 8099.
 
 The DMP builds its routes from the AIMCs in the AAS environment and follows its submodel events, so
@@ -31,6 +32,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -56,6 +58,13 @@ STATIONS = STACK / "stations.yaml"
 def compose(*args: str, stations: bool = False) -> None:
     files = ["-f", str(STACK / "compose.yaml"), *(["-f", str(STATIONS)] if stations else [])]
     subprocess.run(["docker", "compose", *files, *args], check=True)
+
+
+def in_charge(agents: bool, orders: bool, lines: list[str]) -> str | None:
+    """Who the line's gateway takes to be in charge where nothing is kept, if nobody said it (LINE_ORCHESTRATOR in the shell or
+    in .env): the behaviour tree where its order manager is started and the agents are not."""
+    said = "LINE_ORCHESTRATOR" in os.environ or any(line.startswith("LINE_ORCHESTRATOR=") for line in lines)
+    return "bt" if orders and not agents and not said else None
 
 
 def secret(name: str) -> str:
@@ -86,7 +95,9 @@ def up(args) -> None:
     profiles = [*(["--profile", "agents"] if args.agents else []), *(["--profile", "camera"] if args.camera else []),
                 *(["--profile", "orders"] if args.orders else []),
                 *(["--profile", "scheduler"] if args.scheduler else [])]
-    if args.scheduler or args.agents:                  # their images are built on the services'
+    if who := in_charge(args.agents, args.orders, now):
+        os.environ["LINE_ORCHESTRATOR"] = who
+    if args.scheduler or args.agents or args.orders:   # their images, and the gateway's, are the services' or built on them
         compose("build", "skill-service")
     compose(*profiles, "up", "-d", "--build", stations=args.stations or args.camera)
     bucket(TRACE_BUCKET)
