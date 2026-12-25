@@ -443,6 +443,8 @@ services:
     ports:
       - "8097:8097"      # GET /simulate, POST /simulate/runs, WebSockets /simulate/live and /simulate/shadow
     command: ["python", "-m", "aaspire_mas.simulation", "--http", "8097", "--aas", "http://aas-environment:8081"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"     # modules simulated on this computer
     cpu_shares: 128               # of 1024 as the others have
     restart: unless-stopped
 
