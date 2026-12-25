@@ -48,3 +48,34 @@ def test_the_old_aass_are_listed_and_only_removed_when_told(tmp_path, capsys):
     kept = json.loads(next(tmp_path.glob("retired-aas-*.json")).read_text(encoding="utf-8"))
     assert [s["idShort"] for s in kept["assetAdministrationShells"]] == ["Vial2mLAAS"] and len(kept["submodels"]) == 1
     assert list(server.held["submodels"]) == ["urn:order/info"]
+
+
+def test_a_module_published_again_keeps_what_somebody_loaded_it_with():
+    from aas_model.resource_instances import RESOURCE_FACTORIES
+    module = publish.environment(RESOURCE_FACTORIES["stopperingModule"]())
+    parameters = next(s for s in module["submodels"] if s["idShort"] == "Parameters")
+
+    def load(env: dict) -> dict:
+        elements = next(s for s in env["submodels"] if s["idShort"] == "Parameters")["submodelElements"]
+        return {e["idShort"]: e.get("value") for e in next(e for e in elements if e["idShort"] == "MaterialLoad")["value"]}
+
+    def starts_with(env: dict) -> float:
+        known = next(e for e in next(s for s in env["submodels"] if s["idShort"] == "Variables")["submodelElements"]
+                     if e["idShort"] == "Knowledge")
+        amount = next(v for v in known["value"] if v["idShort"] == "MaterialAmount")
+        return float(next(e for e in amount["value"] if e["idShort"] == "Initial")["value"])
+
+    server = Server()
+    assert publish.with_its_load(server, module) == module                      # not on the server: as it is described
+    refilled = json.loads(json.dumps(parameters))
+    for element in next(e for e in refilled["submodelElements"] if e["idShort"] == "MaterialLoad")["value"]:
+        element.update({"Lot": {"value": f"{BASE}/RubberStopper13LotB"}, "Amount": {"value": "40.0"},
+                        "LoadedBy": {"value": "an operator"}}.get(element["idShort"], {}))
+    server.held["submodels"][parameters["id"]] = refilled
+    again = publish.with_its_load(server, module)
+    assert load(again) == {**load(module), "Lot": f"{BASE}/RubberStopper13LotB", "Amount": "40.0", "LoadedBy": "an operator"}
+    assert starts_with(again) == 40.0 and starts_with(module) == 100.0          # the description itself is not changed
+    # As it was before it had a load, and an AAS without one: published as they are.
+    refilled["submodelElements"] = [e for e in refilled["submodelElements"] if e["idShort"] != "MaterialLoad"]
+    assert publish.with_its_load(server, module) == module
+    assert publish.with_its_load(server, {"submodels": []}) == {"submodels": []}

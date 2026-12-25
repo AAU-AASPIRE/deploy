@@ -56,7 +56,7 @@ from aas_model.builder import build_from_model                 # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
 from modreg import cad, model, profile as profiles              # noqa: E402
-from modreg.service import AasServer, mapped_last               # noqa: E402
+from modreg.service import AasServer, b64, mapped_last          # noqa: E402
 
 # aas-model's example AASs (examples/aas: the filling module and its components, the vial, its batch, order and
 # filling slice), as they are exported there, and the Type AASs they are derived from
@@ -145,7 +145,33 @@ def examples() -> dict[str, dict]:
     return {**types, **found}
 
 
+def with_its_load(server: AasServer, env: dict) -> dict:
+    """``env`` loaded with what the server says it is (Parameters/MaterialLoad, plan D84): somebody loaded the module, and
+    publishing it again does not change what it holds. The amount it starts with, should the state store have none
+    (MaterialAmount's Initial), is then that load's."""
+    found = lambda elements, name: next((e for e in elements or [] if e.get("idShort") == name), None)  # noqa: E731
+    parameters = found(env.get("submodels"), "Parameters")
+    if found((parameters or {}).get("submodelElements"), "MaterialLoad") is None:
+        return env
+    held = found((server.get(f"submodels/{b64(parameters['id'])}") or {}).get("submodelElements"), "MaterialLoad")
+    if held is None:                                            # not there yet, or as it was before 25 Dec
+        return env
+    env = json.loads(json.dumps(env))
+    for element in found(found(env["submodels"], "Parameters")["submodelElements"], "MaterialLoad")["value"]:
+        kept = (found(held["value"], element["idShort"]) or {}).get("value")
+        element.pop("value", None)
+        if kept is not None:
+            element["value"] = kept
+    amount = (found(held["value"], "Amount") or {}).get("value")
+    knowledge = found((found(env["submodels"], "Variables") or {}).get("submodelElements"), "Knowledge")
+    initial = found((found((knowledge or {}).get("value"), "MaterialAmount") or {}).get("value"), "Initial")
+    if initial is not None and amount not in (None, ""):
+        initial["value"] = amount
+    return env
+
+
 def send(server: AasServer, envs: dict[str, dict]) -> None:
+    envs = {name: with_its_load(server, env) for name, env in envs.items()}
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
         done = server.publish(*cad.dress(env))
