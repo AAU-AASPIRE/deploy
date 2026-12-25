@@ -1,17 +1,25 @@
 # The slice, run live
 
-Phase 7's end-to-end run: a batch of vials through the filling module, simulated in FORTE on this PC,
+Phase 7's end-to-end run: a batch of vials through the line's modules, simulated in FORTE on this PC,
 called through BaSyx and the DMP by bt-controller, planned by pddl-planner from the live state store.
 Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 
-1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP).
-2. The module, in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it):
-   `python cell/sim/run_module.py cell/modules/filling.yaml`, from `aseptic-line`.
-3. `python slice/generate_filling.py .cache/filling-aas`: the module's AASs, reached at
-   `host.docker.internal:4840`.
-4. `python slice/publish_slice.py .cache/filling-aas`: aas-model's instances and examples, the generated
-   module in place of the example's. Wait until the DMP has applied it (`repairPending` false).
-5. `python slice/prep_module.py`: the module in Execute and free.
+1. The stack: `python aas.py up --stations` (the state store, BaSyx, the DMP). Of its stations only loading and
+   unloading are used: `docker stop stoppering_station capping_station camera_station`.
+2. The modules, each in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it), from
+   `aseptic-line`, the ports as in `common.MODULES`:
+
+   ```
+   python cell/sim/run_module.py cell/modules/filling.yaml
+   python cell/sim/run_module.py cell/modules/stoppering.yaml --opcua-port 4841 --mgmt-port 61511
+   python cell/sim/run_module.py cell/modules/capping.yaml --opcua-port 4843 --mgmt-port 61512
+   python cell/sim/run_module.py cell/modules/inspection.yaml --opcua-port 4844 --mgmt-port 61513
+   ```
+3. `python slice/generate_modules.py .cache/modules-aas`: the modules' AASs, reached at `host.docker.internal`.
+4. `python slice/publish_slice.py .cache/modules-aas`: aas-model's instances and examples, the generated
+   modules in place of theirs. Wait until the DMP has applied it (`repairPending` false). A controller that ran
+   before keeps the Operations it has read: `docker restart bt-controller-slice`.
+5. `python slice/prep_module.py`: the modules in Execute and free.
 6. An order, planned by modorder (the stack's `lab-modorder`, port 8098): `POST /orders` with the product and
    quantity, then `POST /orders/<n>/release` once it is Checked.
 7. The controller, once: `docker run -d --name bt-controller-slice --network lab-aas_default -p 8090:8090

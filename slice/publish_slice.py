@@ -1,8 +1,8 @@
-"""Publish what the slice needs to the stack on this PC: aas-model's lab instances, aas-model's examples
-without its filling module, and the generated filling module in its place.
+"""Publish what the slice needs to the stack on this PC: aas-model's lab instances and examples without the modules
+generated for the simulated ones, and those in their place.
 
-    python slice/publish_slice.py .cache/filling-aas
-    python slice/publish_slice.py .cache/filling-aas --only-filling   # after regenerating the module
+    python slice/publish_slice.py .cache/modules-aas
+    python slice/publish_slice.py .cache/modules-aas --only-generated   # after regenerating the modules
 
 A shell that is not on the server yet is first removed from the discovery's lookup: a lookup entry
 left from an earlier run makes BaSyx refuse the new shell. Then the resources' asserted Initials go into the state store
@@ -59,20 +59,21 @@ def seed(server: AasServer, store: str) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("filling", type=Path, help="the folder generate_filling.py wrote")
-    parser.add_argument("--only-filling", action="store_true", help="publish the generated module only")
+    parser.add_argument("modules", type=Path, help="the folder generate_modules.py wrote")
+    parser.add_argument("--only-generated", action="store_true", help="publish the generated modules only")
     parser.add_argument("--url", default=common.AAS_SERVER)
     parser.add_argument("--lookup", default=common.AAS_LOOKUP)
     parser.add_argument("--store", default=common.STATE_STORE, help="the state store to seed ('': none)")
     args = parser.parse_args(argv)
     server = AasServer(args.url, timeout=30)
-    if not args.only_filling:
-        print("== aas-model's lab instances")
-        send(server, P.aas_model_instances(), args.lookup)
+    generated = common.generated(args.modules)
+    if not args.only_generated:
+        print("== aas-model's lab instances, without the generated modules")
+        send(server, {k: v for k, v in P.aas_model_instances().items() if k not in generated}, args.lookup)
         print("== aas-model's examples, without its filling module")
         send(server, {k: v for k, v in P.examples().items() if not k.startswith("Filling") or k.endswith("Type")}, args.lookup)
-    print("== the generated filling module")
-    send(server, common.generated(args.filling), args.lookup)
+    print("== the generated modules")
+    send(server, generated, args.lookup)
     print(len(server.listing("shells")), "shells")
     if args.store:
         seed(server, args.store)
