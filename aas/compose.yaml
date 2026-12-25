@@ -398,12 +398,16 @@ services:
               # before, what is observed over OPC UA was published once a second, and every step waited for it (D70)
               # and a move's duration holds its turn since D81; since 24 Dec the simulated filling station runs at its real
               # speed (aseptic-line cell/sim, 9.9 s a filling), not ten times as fast; since 25 Dec stoppering, capping and
-              # inspection run there too, instead of station-simulator's
+              # inspection run there too, instead of station-simulator's, and loading, unloading and rejecting in modpy
+              # (10 s with the robot's program, not 2)
               "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/types/PlanarShuttle=2026-12-24T00:35:00Z",
               "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/FillingModule=2026-12-24T17:13:00Z",
               "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/StopperingModule=2026-12-25T00:32:00Z",
               "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/CappingModule=2026-12-25T00:32:00Z",
-              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/InspectionModule=2026-12-25T00:32:00Z"]
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/InspectionModule=2026-12-25T00:32:00Z",
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/LoadingModule=2026-12-25T21:46:00Z",
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/UnloadingModule=2026-12-25T21:46:00Z",
+              "--learn-valid-from", "https://smartproductionlab.aau.dk/aas/RejectingModule=2026-12-25T21:46:00Z"]
     environment:                # --learn: after each order, modlearn fits the line's durations from the trace (D65)
       INFLUX_URL: http://influxdb:8086
       INFLUX_ORG: ap2030
