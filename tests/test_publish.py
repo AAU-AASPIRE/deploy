@@ -97,3 +97,16 @@ def test_a_module_published_again_stays_where_somebody_put_it():
     again = publish.as_people_left_it(server, module)
     assert place(again)["value"] == place_iri("E3")
     assert (base(again)["X"]["value"], base(again)["Yaw"]["value"]) == ("960.0", "180.0") != (base(module)["X"]["value"], base(module)["Yaw"]["value"])
+
+
+def test_every_lot_a_module_is_loaded_with_is_published():
+    """And the part it is a lot of: an order cannot be checked against one the server does not have."""
+    from aas_model.resource_instances import RESOURCE_FACTORIES
+    published = {env["assetAdministrationShells"][0]["id"]: env for env in publish.parts_and_lots().values()}
+    child = lambda of, name: next(e for e in of if e["idShort"] == name)["value"]  # noqa: E731
+    for name in ("stopperingModule", "cappingModule"):
+        module = publish.environment(RESOURCE_FACTORIES[name]())
+        parameters = next(s for s in module["submodels"] if s["idShort"] == "Parameters")
+        held = child(parameters["submodelElements"], "MaterialLoad")
+        lot = published[child(held, "Lot")]
+        assert publish.derived(lot) in published and publish.derived(lot) == child(held, "Material")

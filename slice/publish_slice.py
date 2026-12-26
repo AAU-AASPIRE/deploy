@@ -70,6 +70,8 @@ def main(argv=None) -> int:
     if not args.only_generated:
         print("== aas-model's lab instances, without the generated modules")
         send(server, {k: v for k, v in P.aas_model_instances().items() if k not in generated}, args.lookup)
+        print("== the product's parts, and a lot of each")
+        send(server, P.parts_and_lots(), args.lookup)
         print("== aas-model's examples, without its filling module")
         send(server, {k: v for k, v in P.examples().items() if not k.startswith("Filling") or k.endswith("Type")}, args.lookup)
     print("== the generated modules")

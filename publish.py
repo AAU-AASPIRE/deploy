@@ -7,7 +7,8 @@ line, and the modules on their Pis.
 
 1. aas-model: the lab's resources as aas-model writes them (``aas_model.resource_instances``,
    ``RESOURCE_FACTORIES``): the modules of the industrial line (loading, stoppering, capping,
-   inspection, unloading; the filling module is aas-model's example, ``--only examples``), the planar table and its shuttles, the filling line, the orchestrator and the planner.
+   inspection, unloading; the filling module is aas-model's example, ``--only examples``), the planar table and its shuttles, the filling line, the orchestrator and the planner;
+   and the parts of the product with a lot of each.
 2. line: the example line (``cell/examples/example_line.py``) on the lab's table (``--table lab``: 3 x 4
    flyways, the modules where their switch ports are, places.yaml): the line, the planar table and its
    shuttles as the controller describes them, the modules and their components, the products and
@@ -53,6 +54,7 @@ except ImportError:                                             # the merged aas
         return store
 
 from aas_model.builder import build_from_model                 # noqa: E402
+from aas_model.part_instances import LOT_FACTORIES, PART_FACTORIES  # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
 from modreg import cad, model, profile as profiles              # noqa: E402
@@ -72,6 +74,13 @@ BESIDE_THE_LINE = {SPECS / "stoppering-2.yaml": ("north", 0)}
 def aas_model_instances() -> dict[str, dict]:
     """aas-model's lab resources, each as an AAS environment, by idShort."""
     envs = [environment(make()) for make in RESOURCE_FACTORIES.values()]
+    return {env["assetAdministrationShells"][0]["idShort"]: env for env in envs}
+
+
+def parts_and_lots() -> dict[str, dict]:
+    """The parts the product is made of and a lot of each that a module is loaded with (plan D84), by idShort: an order is checked
+    against its lots, and an operator chooses one to replenish a module from."""
+    envs = [environment(make()) for make in (*PART_FACTORIES.values(), *LOT_FACTORIES.values())]
     return {env["assetAdministrationShells"][0]["idShort"]: env for env in envs}
 
 
@@ -208,6 +217,7 @@ def main(argv=None) -> int:
     if args.only in (None, "aas-model"):
         print("== aas-model's lab instances")
         send(server, aas_model_instances())
+        send(server, parts_and_lots())
     if args.only in (None, "line"):
         print("== the example line, its modules on their Pis")
         import example_line
