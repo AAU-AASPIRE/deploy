@@ -23,7 +23,8 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 4. `python slice/publish_slice.py .cache/modules-aas`: aas-model's instances and examples, the generated
    modules in place of theirs. Wait until the DMP has applied it (`repairPending` false). A controller that ran
    before keeps the Operations it has read: `docker restart bt-controller-slice`. A module that is on the server keeps what
-   it was loaded with there (`Parameters/MaterialLoad`), and the state store the amount it has left.
+   it was loaded with there (`Parameters/MaterialLoad`) and where it stands (`Installation`, with its base's pose), and the
+   state store the amount it has left.
 5. `python slice/prep_module.py`: the modules in Execute and free.
 6. An order, planned by modorder (the stack's `lab-modorder`, port 8098): `POST /orders` with the product and
    quantity, then `POST /orders/<n>/release` once it is Checked.

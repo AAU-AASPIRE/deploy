@@ -7,14 +7,19 @@ A module whose service answers (register.py found it) is **connected**. Its AASs
 its AASX file holds (``GET /aas``, modreg.aasx), with their pictures and their CAD:
 
 - published when the server lacks one of them or what the file says changed since the last pass that published it
-  (whole: the shells and their submodels, replaced);
+  (whole: the shells and their submodels, replaced, but for what people did to it, as_people_left_it: what it was loaded with, where it
+  was put);
 - an AAS on the server of the same asset under another id is stale, and removed with its submodels;
-- its ModuleBase put where its port is (register.place_in_aas), its Registration (below) marked connected.
+- its ModuleBase put where its port is (register.place_in_aas), its Registration (below) marked connected;
+- its Installation (Parameters, plan D85: the line's place it stands at, which a changeover is planned with) put to that
+  port's place when it is plugged in there, whatever was said before. What an operator says after that stands until it is plugged in
+  again: they take it off the line while it still answers. A module that has none is left without.
 
 A module known but not answering for ``grace`` seconds (a reboot, a cable pulled) is **disconnected**: its
 Registration says so, without a port or a place, and its AASs stay, so the ids the line, the orders and the
-journal hold stay valid and a module that comes back is the same module. A module disconnected for ``forget``
-seconds is removed from the server (its AASs and its components'), as are AASs named to ``remove``.
+journal hold stay valid and a module that comes back is the same module. Its Installation stays too: a module without
+power still stands there, and only the operator who takes it to the storage knows that it does not. A module disconnected for ``forget``
+seconds, and not in the storage, is removed from the server (its AASs and its components'), as are AASs named to ``remove``.
 
 The Registration is a collection in the module's Variables submodel: Connected, Host, Port, Place and Since
 (when it was last connected or disconnected), for the agents and the web UI.
@@ -38,6 +43,7 @@ from register import b64, place_in_aas
 GRACE_S = 30.0                     # not answering this long: disconnected (a Pi reboots in about a minute)
 FORGET_S = 7 * 24 * 3600.0         # disconnected this long: its AASs are removed
 REGISTRATION = "Registration"      # the collection in the module's Variables
+INSTALLATION = "Installation"      # the one in its Parameters
 
 
 def renamed(profiles: list[dict]) -> list[dict]:
@@ -173,7 +179,7 @@ class Reconciler:
                 continue
             if entry.get("connected") and now - entry["seen"] >= self.grace:
                 events.append(self.disconnected(asset, entry, now))
-            elif not entry.get("connected") and self.forget is not None and now - entry["seen"] >= self.forget:
+            elif not entry.get("connected") and self.forget is not None and now - entry["seen"] >= self.forget and not self.stored(entry):
                 events.append({"asset": asset, "module": entry.get("module"), "done": self.removed(entry)})
                 del self.ledger.assets[asset]
         self.ledger.save()
@@ -204,7 +210,7 @@ class Reconciler:
         missing = [s["idShort"] for s in shells if s["id"] not in by_id]
         if changed or missing:
             for env in mapped_last(envs):
-                self.server.publish(env, package.files)
+                self.server.publish(as_people_left_it(self.server, env), package.files)
             done.append("published" if entry is None or (missing and not changed) else "replaced")
         ids = {s["id"] for s in shells}
         for shell in shells:
@@ -216,12 +222,16 @@ class Reconciler:
         if self.table and m.get("pose"):
             if place_in_aas(self.server.url, module, self.table[1], self.coordinate, m["pose"]) == "written":
                 done.append("placed")
+        plugged = not (entry and entry.get("connected") and entry.get("installed") == m.get("installed"))
+        installed = self.install(module, m["installed"], at(now), plugged) if m.get("installed") else None
+        if installed:
+            done.append("installed")
         if self.mark(module, registration(True, m.get("host"), m.get("port") or "", m.get("place") or "", since)):
             done.append("connected" if not (entry and entry.get("connected")) else "updated")
         self.ledger.assets[asset] = {
             "module": m.get("module"), "aas": module, "shells": sorted(ids),
             "submodels": sorted({ref["keys"][-1]["value"] for shell in shells for ref in shell.get("submodels") or []}),
-            "digest": said, "host": m.get("host"), "port": m.get("port"), "place": m.get("place"),
+            "digest": said, "host": m.get("host"), "port": m.get("port"), "place": m.get("place"), "installed": m.get("installed") if installed is not None else None,
             "seen": now, "connected": True, "since": since}
         return {"asset": asset, "module": self.ledger.assets[asset]["module"], "done": done}
 
@@ -248,6 +258,31 @@ class Reconciler:
         else:
             self.server.call("PUT", f"{variables}/{REGISTRATION}", element)
         return True
+
+    def install(self, shell: str, place: str, now: str, plugged: bool = True) -> bool | None:
+        """The module's Installation put to the line's ``place`` (W2), if it says otherwise; whether it was written, None where it has none. Unless it was just
+        ``plugged`` in there it is only written where nobody has said a place: an operator who takes it off the line says so while
+        it still answers, and is right."""
+        path = f"submodels/{b64(shell + '/submodels/Parameters')}/submodel-elements/{INSTALLATION}"
+        element = self.server.get(path)
+        if element is None:                                   # it cannot be moved, or its AAS is from before 26 Dec 2026
+            return None
+        from aas_model.resource_template.resources import place_iri
+        if (there := values(element).get("Place")) == place_iri(place) or (there and not plugged):
+            return False
+        said = {"Place": place_iri(place), "PlacedAt": now, "PlacedBy": "registration"}
+        element["value"] = [{**e, "value": said.get(e["idShort"], e.get("value"))} for e in element["value"]]
+        self.server.call("PUT", path, element)                # whole: the DMP takes it over into the state store
+        return True
+
+    def stored(self, entry: dict) -> bool:
+        """Whether the module is in the line's storage: it has no power there, and is not gone. True as well where the server does not say."""
+        from aas_model.resource_template.resources import STORAGE
+        try:
+            element = self.server.get(f"submodels/{b64(entry['aas'] + '/submodels/Parameters')}/submodel-elements/{INSTALLATION}")
+        except RuntimeError:
+            return True
+        return str(values(element or {}).get("Place") or "").endswith(f".{STORAGE}")
 
     def remove_shell(self, shell: dict) -> list[str]:
         done = [f"DELETE submodels {ref['keys'][0]['value']}" for ref in shell.get("submodels") or []
@@ -277,6 +312,44 @@ class Reconciler:
                 self.ledger.assets.pop((shell.get("assetInformation") or {}).get("globalAssetId"), None)
         self.ledger.save()
         return done
+
+
+def as_people_left_it(server, env: dict) -> dict:
+    """``env`` with what the server says people did to the module, which publishing it again does not change: what they loaded it
+    with (Parameters/MaterialLoad, plan D84) and where they put it (Installation, plan D85), with its base's pose there. The amount
+    it starts with, should the state store have none (MaterialAmount's Initial), is then that load's."""
+    found = lambda elements, name: next((e for e in elements or [] if e.get("idShort") == name), None)  # noqa: E731
+    parameters = found(env.get("submodels"), "Parameters")
+    names = {e.get("idShort") for e in (parameters or {}).get("submodelElements") or []} & {"MaterialLoad", "Installation"}
+    on_server = (server.get(f"submodels/{b64(parameters['id'])}") or {}).get("submodelElements") if names else None
+    kept = {name: held for name in names if (held := found(on_server, name)) is not None}
+    if not kept:                                                # not there yet, or as it was before 25 Dec
+        return env
+    env = json.loads(json.dumps(env))
+
+    def keep(element: dict, held: dict) -> None:
+        value = (found(held["value"], element["idShort"]) or {}).get("value")
+        element.pop("value", None)
+        if value is not None:
+            element["value"] = value
+
+    for name, held in kept.items():
+        for element in found(found(env["submodels"], "Parameters")["submodelElements"], name)["value"]:
+            keep(element, held)
+    variables = found(env["submodels"], "Variables") or {}
+    amount = (found((kept.get("MaterialLoad") or {}).get("value"), "Amount") or {}).get("value")
+    knowledge = found(variables.get("submodelElements"), "Knowledge")
+    initial = found((found((knowledge or {}).get("value"), "MaterialAmount") or {}).get("value"), "Initial")
+    if initial is not None and amount not in (None, ""):
+        initial["value"] = amount
+    if "Installation" in kept:
+        base = lambda elements: found((found((found(elements, "Measurements") or {}).get("value"), "Coordinates") or {})  # noqa: E731
+                                      .get("value"), "ModuleBase")
+        held = base((server.get(f"submodels/{b64(variables['id'])}") or {}).get("submodelElements"))
+        for element in (base(variables.get("submodelElements")) or {}).get("value") or [] if held else []:
+            if element["idShort"] in ("X", "Y", "Z", "Roll", "Pitch", "Yaw", "RelativeTo"):
+                keep(element, held)
+    return env
 
 
 def values(element: dict) -> dict:

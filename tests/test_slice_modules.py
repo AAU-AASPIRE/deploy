@@ -103,7 +103,7 @@ def test_a_module_that_uses_up_a_material_says_what_it_holds_and_takes_of_it(nam
     sm = {s["idShort"]: s for s in module["submodels"]}
     load = {e["idShort"]: e.get("value") for e in child(sm["Parameters"], "MaterialLoad")["value"]}
     assert load["Material"] and load["Lot"] and float(load["Amount"]) > 0
-    assert [e["idShort"] for e in sm["Parameters"]["submodelElements"]] == ["MaterialLoad"]
+    assert {e["idShort"] for e in sm["Parameters"]["submodelElements"]} == {"MaterialLoad", "Installation"}
     assert sm["Parameters"]["id"] in [r["keys"][-1]["value"] for r in module["assetAdministrationShells"][0]["submodels"]]
     known = {v["idShort"]: v for v in child(sm["Variables"], "Knowledge")["value"]}
     assert {"Material", "MaterialLot", "MaterialAmount"} <= known.keys()
@@ -118,3 +118,23 @@ def test_a_module_that_uses_up_a_material_says_what_it_holds_and_takes_of_it(nam
         names = [t["idShort"] for t in held["value"]]
         assert len(names) == len(set(names)), held["idShort"]
     assert unresolved(module) == []
+
+
+@pytest.mark.parametrize("name, place", [("filling", "W3"), ("stoppering", "N1"), ("capping", "N2"), ("inspection", "E2")])
+def test_a_module_that_can_be_moved_says_at_which_place_of_the_line_it_stands(name, place):
+    """And the state store is told (InstalledAt): what a changeover is planned with. A robot's module is bolted to its place."""
+    from aas_model.resource_template.resources import place_iri
+    from generate_modules import generate
+    module = generate(name, "plc")[0]
+    sm = {s["idShort"]: s for s in module["submodels"]}
+    said = {e["idShort"]: e.get("value") for e in child(sm["Parameters"], "Installation")["value"]}
+    assert said["Place"] == place_iri(place)
+    assert "InstalledAt" in {v["idShort"] for v in child(sm["Variables"], "Knowledge")["value"]}
+    mappings = sm["AssetInterfacesMappingConfiguration"]["submodelElements"][0]["value"]
+    assert sum(f'"{sm["Parameters"]["id"]}"' in json.dumps(m) for m in mappings) == len(sm["Parameters"]["submodelElements"])
+    assert unresolved(module) == []
+
+
+def test_a_robots_module_has_no_place_to_be_moved_from():
+    from generate_modules import generate
+    assert "Parameters" not in {s["idShort"] for s in generate("loading", "plc")[0]["submodels"]}

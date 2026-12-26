@@ -93,6 +93,11 @@ def pose(table: dict, side: str, flyway: int) -> dict:
             "yaw": (yaw - 360.0 if yaw > 180.0 else yaw) + 0.0}
 
 
+def place_name(side: str, flyway: int) -> str:
+    """The place as the web UI and the line's AAS name it: W2, the west side's second from the base corner."""
+    return f"{side[0].upper()}{flyway + 1}"
+
+
 def places(path: Path = PLACES) -> tuple[dict, dict]:
     """The table and each port's place, with its pose."""
     found = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -229,6 +234,7 @@ def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_por
             keys = ("robot", "pose")
         elif (place := by_port.get(m["port"])) is not None:
             m["place"] = f"{place['side']} {place['flyway']}"
+            m["installed"] = place_name(place["side"], place["flyway"])
             position = {"port": m["port"], "side": place["side"], "flyway": place["flyway"], "pose": place["pose"],
                         "relative_to": [table["aas"], table["coordinate"]], "set_by": "register.py"}
             keys = ("port", "side", "flyway", "pose")

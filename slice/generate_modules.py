@@ -13,7 +13,7 @@ three do is described as aas-model's modules describe it (``described``); how th
 
 A module that fills, stoppers or caps uses up a liquid, stoppers or caps. Its program does not know how many it has, so its
 spec does not say it and modreg does not write it: what it is loaded with, how much is left and what each call takes come
-from aas-model's module too (``stocked``, plan D84).
+from aas-model's module too (``stocked``, plan D84). So does the place of the line it stands at (``held``, plan D85).
 
     python slice/generate_modules.py .cache/modules-aas
     python slice/generate_modules.py .cache/modules-aas --module filling
@@ -77,15 +77,39 @@ def about(term: dict) -> str | None:
     return said[0]["keys"][-1]["value"] if said else None
 
 
-def stocked(env: dict, module: common.Module) -> dict:
-    """``env`` with what aas-model's module of that name says of the material it uses up: what it is loaded with
-    (Parameters/MaterialLoad, and the mapping that puts it into the state store), what is known of it (Variables/Knowledge), and
-    what its capability needs of it and takes. A term that reads a variable of the call reads the generated module's: the one
-    its effects read for the same property (the unit's FillWeight is the weight the call answers, whatever each names it)."""
+HELD = ("MaterialLoad", "Installation")
+
+
+def held(env: dict, module: common.Module) -> dict:
+    """``env`` with what people do to the module, as aas-model's module of that name says it: what it is loaded with and the place
+    of the line it stands at (Parameters/MaterialLoad and Installation), what is known of the two (Variables/Knowledge), and the
+    mappings that put the one into the other. A module that has neither (a robot's) stays as it is."""
     from aas_model.resource_template.resources import stock
     from publish import environment
+    theirs, ours = ({s["idShort"]: s for s in of["submodels"]} for of in (env, environment(aas_models(module))))
+    parameters = ours.get("Parameters") or {"submodelElements": []}     # where it stands on the table is its base (placed)
+    parameters["submodelElements"] = [e for e in parameters["submodelElements"] if e["idShort"] in HELD]
+    if not parameters["submodelElements"]:
+        return env
+    knowledge = lambda of: next(e for e in of["Variables"]["submodelElements"] if e["idShort"] == "Knowledge")  # noqa: E731
+    knowledge(theirs)["value"] += [v for v in knowledge(ours)["value"] if v["idShort"] in {*stock(), "InstalledAt"}]
+    env["submodels"].append(parameters)
+    shell = env["assetAdministrationShells"][0]
+    shell["submodels"].append({**shell["submodels"][0], "keys": [{"type": "Submodel", "value": parameters["id"]}]})
+    mappings = lambda of: of["AssetInterfacesMappingConfiguration"]["submodelElements"][0]["value"]  # noqa: E731
+    mirrored = [m for m in mappings(ours) if f'"{parameters["id"]}"' in json.dumps(m)]
+    if len(mirrored) != len(parameters["submodelElements"]):
+        raise ValueError(f"{module.capability}: {len(mirrored)} mappings for {[e['idShort'] for e in parameters['submodelElements']]}")
+    mappings(theirs).extend(mirrored)
+    return env
+
+
+def stocked(env: dict, module: common.Module) -> dict:
+    """``env`` with what aas-model's module of that name says its capability needs and takes of the material it uses up. A term that
+    reads a variable of the call reads the generated module's: the one its effects read for the same property (the unit's
+    FillWeight is the weight the call answers, whatever each names it)."""
+    from publish import environment
     example = environment(aas_models(module))
-    theirs, ours = ({s["idShort"]: s for s in of["submodels"]} for of in (env, example))
     offered = ("OfferedCapabilities", module.capability)
     generated, stated = capabilities(env)[offered], capabilities(example)[offered]
 
@@ -112,31 +136,20 @@ def stocked(env: dict, module: common.Module) -> dict:
         return {k: of_the_call(v) for k, v in element.items()}
 
     relations = child(generated, "CapabilityRelations")
-    for held, phase in (("ConditionSet", "Pre"), ("EffectSet", "Start"), ("EffectSet", "End")):
-        example_phase = child(stated, "CapabilityRelations", held, phase)
+    for of, phase in (("ConditionSet", "Pre"), ("EffectSet", "Start"), ("EffectSet", "End")):
+        example_phase = child(stated, "CapabilityRelations", of, phase)
         terms = [of_the_call(t) for t in example_phase["value"] if about(t) == MATERIAL_AMOUNT] if example_phase else []
         if not terms:
             continue
-        into = child(relations, held, phase)
+        into = child(relations, of, phase)
         if into is None:
             into = {**example_phase, "value": []}
-            child(relations, held)["value"].insert(0, into)
+            child(relations, of)["value"].insert(0, into)
         for term in terms:
             into["value"].append({**term, "idShort": f"Term_{len(into['value']):02d}"})
             for subject in child(stated, "SubjectSet")["value"]:        # one only these terms name (the liquid's density)
                 if f'"{subject["idShort"]}"' in json.dumps(term) and child(generated, "SubjectSet", subject["idShort"]) is None:
                     child(generated, "SubjectSet")["value"].append(subject)
-
-    knowledge = lambda of: next(e for e in of["Variables"]["submodelElements"] if e["idShort"] == "Knowledge")  # noqa: E731
-    knowledge(theirs)["value"] += [v for v in knowledge(ours)["value"] if v["idShort"] in stock()]
-    parameters = ours["Parameters"]                                     # what it holds; where it stands is its base (placed)
-    parameters["submodelElements"] = [e for e in parameters["submodelElements"] if e["idShort"] == "MaterialLoad"]
-    env["submodels"].append(parameters)
-    shell = env["assetAdministrationShells"][0]
-    shell["submodels"].append({**shell["submodels"][0], "keys": [{"type": "Submodel", "value": parameters["id"]}]})
-    mappings = lambda of: of["AssetInterfacesMappingConfiguration"]["submodelElements"][0]["value"]  # noqa: E731
-    (mirrored,) = [m for m in mappings(ours) if f'"{parameters["id"]}"' in json.dumps(m)]
-    mappings(theirs).append(mirrored)
     return env
 
 
@@ -206,6 +219,7 @@ def generate(name: str, host: str) -> list[dict]:
         env = described(env, module, given)
     if module.stock:
         env = stocked(env, module)
+    env = held(env, module)
     return [env, *envs[1:]]
 
 

@@ -243,7 +243,7 @@ def test_a_module_that_goes_down_before_its_place_is_written_does_not_end_the_pa
     monkeypatch.setattr(register.requests, "put", refused)
     found = [{"host": "172.20.100.155", "module": "Stoppering", "mac": "m"}]
     done = register.register(found, [{"mac": "m", "port": "Port20"}], table, by_port, write=True)
-    assert done[0]["place"] == "west 1" and done[0]["written"] is False
+    assert done[0]["place"] == "west 1" and done[0]["installed"] == "W2" and done[0]["written"] is False
 
 
 def test_a_watch_goes_on_after_a_pass_that_failed(monkeypatch):

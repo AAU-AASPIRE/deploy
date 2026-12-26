@@ -94,8 +94,8 @@ def line(tmp_path, monkeypatch):
     return server, made, placed
 
 
-def plugged(port="Port20", place="west 1"):
-    return {"host": "172.20.100.155", "module": "Stoppering", "port": port, "place": place,
+def plugged(port="Port20", place="west 1", installed="W2"):
+    return {"host": "172.20.100.155", "module": "Stoppering", "port": port, "place": place, "installed": installed,
             "pose": {"x": -240.0, "y": 240.0, "yaw": 0.0}}
 
 
@@ -127,6 +127,31 @@ def test_a_module_plugged_in_elsewhere_keeps_its_aas_and_gets_its_new_place(line
     assert events[0]["done"] == ["placed", "updated"] and len(server.published) == 3
     assert server.registration()["Port"] == "Port24" and server.registration()["Place"] == "north 0"
     assert server.registration()["Since"] == "1970-01-01T00:16:40+00:00"      # connected all along
+
+
+def test_a_module_is_said_to_be_installed_where_it_is_plugged_in(line, package):
+    from aas_model.resource_template.resources import place_iri
+    server, made, _ = line
+    made().run([plugged()], {0: package}, now=1000.0)                         # its AAS has no Installation: nothing to say
+    aas = "https://smartproductionlab.aau.dk/aas/StopperingModule"
+    server.held["submodels"][f"{aas}/submodels/Parameters"] = {"id": f"{aas}/submodels/Parameters", "submodelElements": [
+        {"idShort": "Installation", "value": [{"idShort": "Place", "value": place_iri("Storage")}, {"idShort": "PlacedAt", "value": ""},
+                                              {"idShort": "PlacedBy", "value": "Operator1"}]}]}
+    said = lambda: reconcile.values(server.held["submodels"][f"{aas}/submodels/Parameters"]["submodelElements"][0])  # noqa: E731
+    assert "installed" in made().run([plugged()], {0: package}, now=1100.0)[0]["done"]
+    assert said() == {"Place": place_iri("W2"), "PlacedAt": "1970-01-01T00:18:20+00:00", "PlacedBy": "registration"}
+    made().run([], {}, now=1100.0 + GRACE)                                    # without power it still stands there
+    assert said()["Place"] == place_iri("W2")
+    made().run([plugged("Port21", "north 1", "N2")], {0: package}, now=1300.0)
+    assert said()["Place"] == place_iri("N2")
+    # An operator takes it to the storage, and says so while it still answers. It is not forgotten there.
+    element = server.held["submodels"][f"{aas}/submodels/Parameters"]["submodelElements"][0]["value"][0]
+    element["value"] = place_iri("Storage")
+    made().run([plugged("Port21", "north 1", "N2")], {0: package}, now=1310.0)
+    made().run([], {}, now=1310.0 + GRACE)
+    assert made().run([], {}, now=1310.0 + GRACE + 2 * FORGET) == [] and said()["Place"] == place_iri("Storage")
+    made().run([plugged("Port21", "north 1", "N2")], {0: package}, now=20000.0)                    # back where it was
+    assert said()["Place"] == place_iri("N2")
 
 
 def test_a_changed_file_replaces_the_aass(line, package):

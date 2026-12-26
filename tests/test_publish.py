@@ -66,16 +66,34 @@ def test_a_module_published_again_keeps_what_somebody_loaded_it_with():
         return float(next(e for e in amount["value"] if e["idShort"] == "Initial")["value"])
 
     server = Server()
-    assert publish.with_its_load(server, module) == module                      # not on the server: as it is described
+    assert publish.as_people_left_it(server, module) == module                      # not on the server: as it is described
     refilled = json.loads(json.dumps(parameters))
     for element in next(e for e in refilled["submodelElements"] if e["idShort"] == "MaterialLoad")["value"]:
         element.update({"Lot": {"value": f"{BASE}/RubberStopper13LotB"}, "Amount": {"value": "40.0"},
                         "LoadedBy": {"value": "an operator"}}.get(element["idShort"], {}))
     server.held["submodels"][parameters["id"]] = refilled
-    again = publish.with_its_load(server, module)
+    again = publish.as_people_left_it(server, module)
     assert load(again) == {**load(module), "Lot": f"{BASE}/RubberStopper13LotB", "Amount": "40.0", "LoadedBy": "an operator"}
     assert starts_with(again) == 40.0 and starts_with(module) == 100.0          # the description itself is not changed
     # As it was before it had a load, and an AAS without one: published as they are.
     refilled["submodelElements"] = [e for e in refilled["submodelElements"] if e["idShort"] != "MaterialLoad"]
-    assert publish.with_its_load(server, module) == module
-    assert publish.with_its_load(server, {"submodels": []}) == {"submodels": []}
+    assert publish.as_people_left_it(server, module) == module
+    assert publish.as_people_left_it(server, {"submodels": []}) == {"submodels": []}
+
+
+def test_a_module_published_again_stays_where_somebody_put_it():
+    from aas_model.resource_instances import RESOURCE_FACTORIES
+    from aas_model.resource_template.resources import place_iri
+    module = publish.environment(RESOURCE_FACTORIES["stopperingModule"]())
+    sm = lambda env, name: next(s for s in env["submodels"] if s["idShort"] == name)  # noqa: E731
+    child = lambda of, name: next(e for e in of if e["idShort"] == name)["value"]  # noqa: E731
+    place = lambda env: next(e for e in child(sm(env, "Parameters")["submodelElements"], "Installation") if e["idShort"] == "Place")  # noqa: E731
+    base = lambda env: {e["idShort"]: e for e in child(child(child(sm(env, "Variables")["submodelElements"], "Measurements"), "Coordinates"), "ModuleBase")}  # noqa: E731
+    assert place(module)["value"] == place_iri("N1")
+    server, moved = Server(), json.loads(json.dumps(module))
+    place(moved)["value"] = place_iri("E3")
+    base(moved)["X"]["value"], base(moved)["Yaw"]["value"] = "960.0", "180.0"
+    server.held["submodels"] = {s["id"]: s for s in moved["submodels"]}
+    again = publish.as_people_left_it(server, module)
+    assert place(again)["value"] == place_iri("E3")
+    assert (base(again)["X"]["value"], base(again)["Yaw"]["value"]) == ("960.0", "180.0") != (base(module)["X"]["value"], base(module)["Yaw"]["value"])
