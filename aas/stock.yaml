@@ -3,8 +3,8 @@
 #
 #   capacity   how many it holds; 0 (or the module left out): never runs out, a showcase that keeps running
 #   low        the call to refill (a supply) or empty (collect: true) goes out when left or free falls to it
-#   nest       a tray the robot picks from or places in slot by slot: vial-18 (12 vials, 18 mm), vial-10
-#              (21 vials, 10 mm), syringe (21 prefilled syringes), cartridge (21 cartridges); its slots the capacity
+#   nest       a tray the robot picks from or places in slot by slot: vial-18 (big vials, 19 mm), vial-10
+#              (small vials, 12 mm), syringe, cartridge; 25 slots each, which is the capacity
 #   skills     the skills that draw on it (one unit per run that ended well)
 #
 # While the line runs, the web UI's stock card (Live) refills, empties and changes them (the gateway's
