@@ -357,14 +357,15 @@ services:
     container_name: lab-agents
     profiles: [agents]
     ports:
-      - "8095:8095"      # orders over HTTP
+      - "8095:8095"      # orders over HTTP, the batch records
     extra_hosts:
       - "host.docker.internal:host-gateway"     # modules simulated on this computer
     command: >-
       python -m aaspire_mas --aas http://aas-environment:8081 --mqtt mosquitto:1883
       --connect tcp/zenohd:7447 --router --mongo mongodb://mongo:27017 --http 8095
-      --stock /config/stock.yaml ${AGENTS_OPTIONS:-}
+      --stock /config/stock.yaml --records /records ${AGENTS_OPTIONS:-}
     volumes:
+      - batch-records:/records                 # each order's batch record as it ends: http://<server>:8095/records
       - ./stock.yaml:/config/stock.yaml:ro     # what each module uses up or fills (its counts in the web UI)
     environment:
       INFLUX_URL: http://influxdb:8086              # for --executor dmp
@@ -489,5 +490,6 @@ volumes:
   influxdb-data:
   influxdb-config:
   image-store:
+  batch-records:
   skill-registry:
   aas-data:
