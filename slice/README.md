@@ -17,8 +17,9 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
    ```
 
    The last serves the three robots' modules in Python (modpy) with the robots simulated: without `--live` it reaches none.
-3. `python slice/generate_modules.py .cache/modules-aas`: the modules' AASs, reached at `host.docker.internal`. What filling,
-   stoppering and capping are loaded with and use up comes from aas-model's modules (its `docs/lab-aas.md`). A planner
+3. `python slice/generate_modules.py .cache/modules-aas`: the modules' AASs, reached at `host.docker.internal`. What
+   each needs, changes and uses up comes from its type in aas-model, through modreg; what it is loaded with at first and where it
+   stands, from aas-model's module of that name (its `docs/lab-aas.md`). A planner
    or controller built before 26 Dec 2026 refuses these modules: exchange pddl-planner's and bt-controller's images first.
 4. `python slice/publish_slice.py .cache/modules-aas`: aas-model's instances and examples, the generated
    modules in place of theirs. Wait until the DMP has applied it (`repairPending` false). A controller that ran

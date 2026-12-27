@@ -32,7 +32,7 @@ def test_a_robots_module_does_what_aas_models_does_and_is_called_as_its_program_
     sm = {s["idShort"]: s for s in module["submodels"]}
     loading = child(sm["CapabilityDescription"], "OfferedCapabilities", "Loading")
     relations = child(loading, "CapabilityRelations")
-    # From the nest to the shuttle, as the planner needs it; the spec alone says neither.
+    # From the nest to the shuttle, as its type says it; the spec knows neither.
     assert {s["idShort"] for s in child(loading, "SubjectSet")["value"]} == {"Resource", "Unit", "Task", "Shuttle", "Nest"}
     assert f"{LAB}HeldBy" in json.dumps(child(relations, "EffectSet", "End"))
     # Called as the generated module: its Start under the task's session, which the module has to serve meanwhile.
@@ -106,6 +106,7 @@ def test_a_module_that_uses_up_a_material_says_what_it_holds_and_takes_of_it(nam
     assert {e["idShort"] for e in sm["Parameters"]["submodelElements"]} == {"MaterialLoad", "Installation"}
     assert sm["Parameters"]["id"] in [r["keys"][-1]["value"] for r in module["assetAdministrationShells"][0]["submodels"]]
     known = {v["idShort"]: v for v in child(sm["Variables"], "Knowledge")["value"]}
+    assert len(known) == len(child(sm["Variables"], "Knowledge")["value"])                # the type's, and what it is loaded with once
     assert {"Material", "MaterialLot", "MaterialAmount"} <= known.keys()
     assert float(child(known["MaterialAmount"], "Initial")["value"]) == float(load["Amount"])
     offered = child(sm["CapabilityDescription"], "OfferedCapabilities", common.MODULES[name].capability)
