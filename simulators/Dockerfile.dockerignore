@@ -1,0 +1,9 @@
+*
+!aaspire-tools/modgen
+!aaspire-tools/modplan
+!aaspire-tools/modpy
+!aaspire-tools/modlearn
+!aseptic-line/cell
+!iec61499-mgmt-py/iec61499_mgmt
+!forte-runtime/fbe/build/modules-linux/output/bin/forte
+**/__pycache__

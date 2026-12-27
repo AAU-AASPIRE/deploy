@@ -1,0 +1,41 @@
+# The line's seven modules simulated on this computer, beside the lab stack (aas/compose.yaml): on the ports slice/common.py names.
+# They come back with Docker after a restart of the computer. In this folder:
+#   docker compose up -d --build | ps | logs -f filling | restart | down
+# After a restart a module stands in Stopped, as a real one switched on: slice/prep_module.py brings all to Execute.
+# Restarted while the DMP runs, inspection and the robots (modpy) are not seen again until `docker restart lab-dmp`.
+# Not here: Planar Motor's simulator of the table (it needs Wine and a display).
+name: simulators
+x-module: &module
+  image: module-simulators:latest
+  build: {context: ../.., dockerfile: deploy/simulators/Dockerfile}
+  # The host's network: the DMP reaches them as host.docker.internal, and OPC UA's endpoints name this computer.
+  network_mode: host
+  restart: unless-stopped
+  init: true
+  stop_signal: SIGINT
+  stop_grace_period: 5s
+  mem_limit: 1g
+  logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+
+services:
+  filling:
+    <<: *module
+    container_name: sim-filling
+    command: ["cell/sim/run_module.py","cell/modules/filling.yaml","--opcua-port","4840","--mgmt-port","61499"]
+  stoppering:
+    <<: *module
+    container_name: sim-stoppering
+    command: ["cell/sim/run_module.py","cell/modules/stoppering.yaml","--opcua-port","4841","--mgmt-port","61511"]
+  capping:
+    <<: *module
+    container_name: sim-capping
+    command: ["cell/sim/run_module.py","cell/modules/capping.yaml","--opcua-port","4843","--mgmt-port","61512"]
+  inspection:
+    <<: *module
+    container_name: sim-inspection
+    command: ["-m","modpy","serve","cell/modules/python/inspection.yaml","--port","4844"]
+  # Loading, unloading and rejecting in one process. Never with --live: that reaches the real robots.
+  robots:
+    <<: *module
+    container_name: sim-robots
+    command: ["-m","modpy","serve","cell/modules/python/loading.yaml","cell/modules/python/unloading.yaml","cell/modules/python/rejecting.yaml","--port","4845"]

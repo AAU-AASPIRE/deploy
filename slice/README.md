@@ -5,7 +5,8 @@ called through BaSyx and the DMP by bt-controller, planned by pddl-planner from 
 Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
 
 1. The stack: `python aas.py up` (the state store, BaSyx, the DMP).
-2. The modules, each in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it), from
+2. The modules: `docker compose up -d --build` in `simulators/`, all seven, and they come back after a restart of the computer
+   (then step 5 again). Or each in a terminal of its own (Modbus simulator, FORTE, the deployed module; Ctrl+C ends it), from
    `aseptic-line`, the ports as in `common.MODULES`:
 
    ```
