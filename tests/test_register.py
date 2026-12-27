@@ -260,3 +260,14 @@ def test_a_watch_goes_on_after_a_pass_that_failed(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         register.main(["--watch", "0.01", "--no-mdns"])
     assert len(passes) == 3
+def test_a_module_on_the_cable_and_on_wifi_is_one_module_with_one_address():
+    def answers(*hosts):
+        return [{"host": h, "module": "Inspection", "mac": "dc:a6:32:00:00:01", "path": ""} for h in hosts]
+    robots = [{"host": "172.20.100.172", "module": n, "mac": "aa", "path": f"/modules/{n}"} for n in ("Loading", "Unloading")]
+    unknown = [{"host": h, "module": "Filling", "mac": None, "path": ""} for h in ("10.0.0.1", "10.0.0.2")]
+    kept = {}
+    assert [m["host"] for m in register.one_address(answers(".148"), kept)] == [".148"]
+    assert [m["host"] for m in register.one_address(answers(".147", ".148"), kept)] == [".148"]      # it stays
+    assert [m["host"] for m in register.one_address(answers(".147"), kept)] == [".147"]
+    assert [m["host"] for m in register.one_address(answers(".147", ".148"), kept)] == [".147"]
+    assert register.one_address(robots + unknown, kept) == robots + unknown                          # each its own

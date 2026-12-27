@@ -218,6 +218,19 @@ class Packages:
         return held
 
 
+def one_address(found: list[dict], kept: dict) -> list[dict]:
+    """Each module once: a Pi on the cable and on Wi-Fi answers at two addresses, with the same MAC. The address it
+    had (``kept``) stays for as long as it answers there, so the module's AAS does not change at every pass."""
+    by_module: dict[tuple, list[dict]] = {}
+    for m in found:
+        by_module.setdefault((m["mac"] or m["host"], m["module"], m.get("path", "")), []).append(m)
+    chosen = []
+    for key, same in by_module.items():
+        chosen.append(next((m for m in same if m["host"] == kept.get(key)), same[0]))
+        kept[key] = chosen[-1]["host"]
+    return chosen
+
+
 def register(found: list[dict], hosts_on_switch: list[dict], table: dict, by_port: dict, write: bool,
              fixed: dict | None = None) -> list[dict]:
     """Each module's port and place (a port's, or its fixed one), and its place written to it when it has none
@@ -278,6 +291,7 @@ def once(args, sw, table, by_port, reconciler=None, announced=(), packages: Pack
     hosts = candidates(args.scan)
     hosts += [h for h in announced if h not in hosts]
     found = sorted(services(hosts), key=lambda m: (m["host"], m.get("path", "")))
+    found = one_address(found, sw.__dict__.setdefault("addresses", {}))
     found = register(found, switch_hosts(sw), table, by_port, write=not args.dry_run, fixed=fixed_places(Path(args.places)))
     if reconciler is not None:
         with ThreadPoolExecutor(16) as pool:
