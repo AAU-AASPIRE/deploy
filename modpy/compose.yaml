@@ -10,6 +10,7 @@ services:
     init: true
     stop_signal: SIGINT                # it says goodbye by mDNS: the registration hears it at once
     stop_grace_period: 5s
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}     # its disk is an SD card
     # Host network: the announcement on the lab's network, and OPC UA's endpoints carry the Pi's address.
     network_mode: host
     user: "${UID:-1000}:${GID:-1000}"
