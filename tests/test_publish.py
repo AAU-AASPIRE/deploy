@@ -71,9 +71,12 @@ def test_a_module_published_again_keeps_what_somebody_loaded_it_with():
     for element in next(e for e in refilled["submodelElements"] if e["idShort"] == "MaterialLoad")["value"]:
         element.update({"Lot": {"value": f"{BASE}/RubberStopper13LotB"}, "Amount": {"value": "40.0"},
                         "LoadedBy": {"value": "an operator"}}.get(element["idShort"], {}))
+        if element["idShort"] == "Reserve":
+            element.pop("value")                                # as it was published before it stated one (D89)
     server.held["submodels"][parameters["id"]] = refilled
     again = publish.as_people_left_it(server, module)
     assert load(again) == {**load(module), "Lot": f"{BASE}/RubberStopper13LotB", "Amount": "40.0", "LoadedBy": "an operator"}
+    assert load(again)["Reserve"] == "2.0"                       # the module's to say, not what somebody loaded
     assert starts_with(again) == 40.0 and starts_with(module) == 100.0          # the description itself is not changed
     # As it was before it had a load, and an AAS without one: published as they are.
     refilled["submodelElements"] = [e for e in refilled["submodelElements"] if e["idShort"] != "MaterialLoad"]

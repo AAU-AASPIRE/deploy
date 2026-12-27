@@ -314,6 +314,9 @@ class Reconciler:
         return done
 
 
+OF_THE_MODULE = {"Capacity", "Reserve"}         # of MaterialLoad: how much fits in and how much has to be in it, however it was loaded
+
+
 def as_people_left_it(server, env: dict) -> dict:
     """``env`` with what the server says people did to the module, which publishing it again does not change: what they loaded it
     with (Parameters/MaterialLoad, plan D84) and where they put it (Installation, plan D85), with its base's pose there. The amount
@@ -328,6 +331,8 @@ def as_people_left_it(server, env: dict) -> dict:
     env = json.loads(json.dumps(env))
 
     def keep(element: dict, held: dict) -> None:
+        if element["idShort"] in OF_THE_MODULE:
+            return
         value = (found(held["value"], element["idShort"]) or {}).get("value")
         element.pop("value", None)
         if value is not None:
