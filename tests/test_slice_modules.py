@@ -137,4 +137,20 @@ def test_a_module_that_can_be_moved_says_at_which_place_of_the_line_it_stands(na
 
 def test_a_robots_module_has_no_place_to_be_moved_from():
     from generate_modules import generate
-    assert "Parameters" not in {s["idShort"] for s in generate("loading", "plc")[0]["submodels"]}
+    assert "Parameters" not in {s["idShort"] for s in generate("unloading", "plc")[0]["submodels"]}
+    loading = {s["idShort"]: s for s in generate("loading", "plc")[0]["submodels"]}
+    assert [e["idShort"] for e in loading["Parameters"]["submodelElements"]] == ["MaterialLoad"]
+
+
+def test_the_loading_module_is_loaded_with_the_vials_and_uses_one_up_per_unit():
+    """As the stoppering module with its stoppers (D89): the nest they stand in is only where it takes them from."""
+    from generate_modules import generate
+    from modplan.execution import read, starts
+    from publish import aas_model_instances
+    module = generate("loading", "plc")[0]
+    nest = aas_model_instances()["InputNest"]
+    env = {k: [*module[k], *nest[k]] for k in ("assetAdministrationShells", "submodels")}
+    assert unresolved(module) == []
+    assert starts(read(env)) == [nest["assetAdministrationShells"][0]["id"]]
+    load = {e["idShort"]: e.get("value") for e in child({"value": [s for s in module["submodels"] if s["idShort"] == "Parameters"][0]["submodelElements"]}, "MaterialLoad")["value"]}
+    assert load["Material"].endswith("/aas/Vial2R") and float(load["Amount"]) == 100

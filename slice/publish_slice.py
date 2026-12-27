@@ -6,7 +6,7 @@ generated for the simulated ones, and those in their place.
 
 A shell that is not on the server yet is first removed from the discovery's lookup: a lookup entry
 left from an earlier run makes BaSyx refuse the new shell. Then the resources' asserted Initials go into the state store
-where it has no value yet (modplan.execution.seed): where each nest is mounted, what it is for and what it holds (D57);
+where it has no value yet (modplan.execution.seed): where each nest is mounted and what it is for (D57), what is left in a module;
 ``--store ''`` skips that.
 """
 from __future__ import annotations

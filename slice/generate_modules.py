@@ -83,7 +83,7 @@ HELD = ("MaterialLoad", "Installation")
 def held(env: dict, module: common.Module) -> dict:
     """``env`` with what people do to the module, as aas-model's module of that name says it: what it is loaded with and the place
     of the line it stands at (Parameters/MaterialLoad and Installation), what is known of the two (Variables/Knowledge), and the
-    mappings that put the one into the other. A module that has neither (a robot's) stays as it is."""
+    mappings that put the one into the other. A module that has neither (the unloading robot's) stays as it is."""
     from aas_model.resource_template.resources import stock
     from publish import environment
     theirs, ours = ({s["idShort"]: s for s in of["submodels"]} for of in (env, environment(aas_models(module))))
