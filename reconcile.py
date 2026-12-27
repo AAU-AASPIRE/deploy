@@ -314,7 +314,7 @@ class Reconciler:
         return done
 
 
-OF_THE_MODULE = {"Capacity", "Reserve"}         # of MaterialLoad: how much fits in and how much has to be in it, however it was loaded
+OF_THE_MODULE = {"Capacity"}                    # of MaterialLoad: how much fits in, however it was loaded
 
 
 def as_people_left_it(server, env: dict) -> dict:
