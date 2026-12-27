@@ -117,11 +117,9 @@ def candidates(scan: str | None) -> list[str]:
     """The addresses to ask: the subnet's and the specs' Pis."""
     found = [str(a) for a in ipaddress.ip_network(scan).hosts()] if scan else []
     try:
-        from modgen import SPECS, load
-        for path in sorted(SPECS.glob("*.yaml")):
-            pi = load(path).targets.get("pi")
-            if pi is not None and pi.host not in found:
-                found.append(pi.host)
+        for _, spec in switch.on_pis():
+            if (host := spec.targets["pi"].host) not in found:
+                found.append(host)
     except Exception:                       # no specs here: the scan alone
         pass
     return found

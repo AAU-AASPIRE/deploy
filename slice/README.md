@@ -12,7 +12,7 @@ Python: the workspace's environment (`aaspire-tools/.venv`); run from `deploy`.
    python cell/sim/run_module.py cell/modules/filling.yaml
    python cell/sim/run_module.py cell/modules/stoppering.yaml --opcua-port 4841 --mgmt-port 61511
    python cell/sim/run_module.py cell/modules/capping.yaml --opcua-port 4843 --mgmt-port 61512
-   python cell/sim/run_module.py cell/modules/inspection.yaml --opcua-port 4844 --mgmt-port 61513
+   python -m modpy serve cell/modules/python/inspection.yaml --port 4844
    python -m modpy serve cell/modules/python/loading.yaml cell/modules/python/unloading.yaml cell/modules/python/rejecting.yaml --port 4845
    ```
 

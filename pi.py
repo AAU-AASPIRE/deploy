@@ -9,7 +9,7 @@
     python pi.py aas --spec <spec>        # only the module's AASX file (its AASs, pictures, CAD): the program runs on
     python pi.py log
     python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
-    python pi.py camera                   # the inspection module's camera service (camera/), beside FORTE, on port 8001
+    python pi.py modpy --spec cell/modules/python/inspection.yaml   # a module run in Python instead of FORTE (modpy/): all of it
     python pi.py pools                    # Docker's own networks out of the lab network (172.20.0.0/15)
 
 The Pi's address and login are the ``pi`` target's ``host`` and ``user`` in the module spec
@@ -55,8 +55,9 @@ SPEC = SPECS / "filling.yaml"
 FORTE = ROOT / "forte-runtime" / "fbe" / "build" / "modules-pi" / "output" / "bin" / "forte"
 DOCKER = ROOT / "forte-runtime" / "pi"   # FORTE's container: Dockerfile, compose.yaml, .dockerignore
 SERVICE = TOOLS / "module_service"       # the module service: service.py, Dockerfile, compose.yaml
-CAMERA = TOOLS / "camera"                # the camera service: Dockerfile, compose.yaml
-INSPECTION = SPECS / "inspection.yaml"   # the module that has it
+MODPY = TOOLS / "modpy"                  # the modules run in Python: Dockerfile, compose.yaml
+INSPECTION = SPECS / "python" / "inspection.yaml"   # the one with a Pi of its own
+CAMERA_PACKAGES = "pillow>=10,<13 opencv-python-headless>=4.9,<5"     # what a module with a camera needs more
 GPIOCHIP = "eclipse4diac::io::gpiochip::GPIOChip"
 PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
@@ -195,6 +196,8 @@ def blink(args):
 
 def module(args):
     """Run the module's application for the target (replaces whatever runs on the Pi)."""
+    if in_python(args.spec):
+        sys.exit(f"{args.spec} is run in Python, not by FORTE: pi.py modpy")
     spec = load(args.spec)
     app = load_application(system_file(spec.project), app_name(spec, args.target))
     commands = deployment(app, container=app_name(spec, args.target))    # as the IDE deploys: it can monitor it
@@ -206,26 +209,36 @@ def module(args):
     aas(args, spec)
 
 
+def in_python(spec: str) -> bool:
+    """Whether the module is run in Python (modpy): its spec is in cell/modules/python."""
+    return Path(spec).resolve().parent.name == "python"
+
+
 def aas(args, spec=None):
     """The module's AASX file (its AAS and its components', with their pictures and CAD: modreg package) to
     ~/forte/manifest/<Module>.aasx, from where the module service (GET /aas) and port 8088 give it to the
     registration. It replaces the one there; FORTE is not touched. (A manifest.json beside it is what a module
-    service from before 24 Dec 2026 gives instead; ``service`` updates that one and removes the file.)"""
+    service from before 24 Dec 2026 gives instead; ``service`` updates that one and removes the file.) A module run in
+    Python has its file in ~/modpy/manifest and gives it itself."""
     try:
-        from modreg import aasx, profile as profiles
+        from modreg import aasx, profile as profiles, pymodules
     except ImportError as e:
         print(f"no AASX file written (modreg needs the registration extra: {e})")
         return
     spec = spec or load(args.spec)
     name = spec.opcua_root.rstrip("/").rsplit("/", 1)[-1]
-    data = aasx.of(profiles.describe_all(spec, args.target), name)
+    python = in_python(args.spec)
+    found = pymodules.describe_all(spec, args.target, f"opc.tcp://{args.host}:4840") if python else \
+        profiles.describe_all(spec, args.target)
+    data, folder = aasx.of(found, name), "~/modpy/manifest" if python else "~/forte/manifest"
     # A folder that docker compose made (for a missing bind mount) is root's: it is given back to the
     # login through a container, since the login may run containers but has no sudo without a password.
-    ssh(args, 'mkdir -p ~/forte/manifest && { [ -w ~/forte/manifest ] || docker run --rm -v "$HOME/forte/manifest:/m" '
-              'busybox:1.36 chown -R "$(id -u):$(id -g)" /m; } && cd ~/forte/manifest && cat > new.tmp && '
+    ssh(args, f'mkdir -p {folder} && {{ [ -w {folder} ] || docker run --rm -v {folder.replace("~", "$HOME")}:/m '
+              f'busybox:1.36 chown -R "$(id -u):$(id -g)" /m; }} && cd {folder} && cat > new.tmp && '
               f'find . -maxdepth 1 -name "*.aasx" ! -name "{name}.aasx" -delete && mv new.tmp "{name}.aasx"',
         stdin=data)
-    compose(args, "up -d manifest")
+    if not python:
+        compose(args, "up -d manifest")
     print(f"{name}.aasx ({len(data) / 1e6:.1f} MB): http://{args.host}:8088/{name}.aasx")
 
 
@@ -265,24 +278,32 @@ def image_store_keys(login: str | None) -> dict[str, str]:
     return found
 
 
-def camera(args):
-    """The camera service in ~/camera on the Pi (a compose project of its own), its image built here for arm64."""
-    keys = image_store_keys(args.keys_from)
-    ssh(args, "mkdir -p ~/camera/data")
-    subprocess.run(["scp", "-q", str(CAMERA / "compose.yaml"), f"{args.user}@{args.host}:camera/"], check=True)
-    ship_image(args, ROOT, "camera-service:latest", CAMERA / "Dockerfile")
+def modpy(args):
+    """Install a module that is run in Python (modpy) in ~/modpy on its Pi: its image, built here for arm64, its AASX file
+    and, for one with a camera, the image store's key. It is the whole module: no FORTE, no service beside it."""
+    if not in_python(args.spec):
+        sys.exit(f"{args.spec} is run by FORTE: pi.py install, module, service")
+    spec = load(args.spec)
+    camera = any("camera" in (eq.device or {}) for eq in spec.equipment.values())
+    keys = image_store_keys(args.keys_from) if camera else {}
+    ssh(args, "mkdir -p ~/modpy/data ~/modpy/manifest")
+    subprocess.run(["scp", "-q", str(MODPY / "compose.yaml"), f"{args.user}@{args.host}:modpy/"], check=True)
+    ship_image(args, ROOT, "modpy:latest", MODPY / "Dockerfile", {"EXTRA": CAMERA_PACKAGES} if camera else {})
+    aas(args, spec)
     # The key comes in on stdin, so that no command line holds it; .env is the login's only.
-    ssh(args, 'umask 077 && cd ~/camera && { cat; printf "UID=%s\nGID=%s\nVIDEO_GID=%s\nTARGET=%s\n" "$(id -u)" "$(id -g)" '
-              f'"$(getent group video | cut -d: -f3)" {args.target}; }} > .env && docker compose up -d --force-recreate && '
-              "docker compose ps", stdin="".join(f"{n}={v}\n" for n, v in keys.items()))
-    print(f"camera service: http://{args.host}:8001/health, the live picture http://{args.host}:8001/stream.mjpg")
+    ssh(args, 'umask 077 && cd ~/modpy && { cat; printf "UID=%s\nGID=%s\nVIDEO_GID=%s\nTARGET=%s\nSPEC=%s\n" "$(id -u)" "$(id -g)" '
+              f'"$(getent group video | cut -d: -f3)" {args.target} {Path(args.spec).name}; }} > .env && '
+              "docker compose up -d --force-recreate && docker compose ps", stdin="".join(f"{n}={v}\n" for n, v in keys.items()))
+    print(f"{spec.module}: opc.tcp://{args.host}:4840{spec.opcua_root}, http://{args.host}:8000/health"
+          + (f", the live picture http://{args.host}:8000/stream.mjpg" if camera else ""))
 
 
-def ship_image(args, context: Path, image: str, dockerfile: Path | None = None):
+def ship_image(args, context: Path, image: str, dockerfile: Path | None = None, build_args: dict | None = None):
     """Build ``image`` from ``context`` here for the Pi (linux/arm64, Docker's emulation; the first build takes
     minutes, later ones come from the cache) and load it into the Pi's Docker."""
     subprocess.run(["docker", "buildx", "build", "--platform", "linux/arm64", "-t", image, "--load",
-                    *(["-f", str(dockerfile)] if dockerfile else []), str(context)],
+                    *(["-f", str(dockerfile)] if dockerfile else []),
+                    *(part for name, value in (build_args or {}).items() for part in ("--build-arg", f"{name}={value}")), str(context)],
                    check=True)
     print(f"[{args.host}] docker load < {image}")
     saved = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE)
@@ -316,10 +337,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name, fn in [("install", install), ("blink", blink), ("module", module), ("aas", aas), ("log", log),
-                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service), ("camera", camera)]:
+                     ("stop", stop), ("start", start), ("status", status), ("pools", pools), ("service", service), ("modpy", modpy)]:
         sub = commands.add_parser(name)
         sub.set_defaults(fn=fn)
-        sub.add_argument("--spec", default=str(INSPECTION if name == "camera" else SPEC), help="Module spec (its target names the Pi)")
+        sub.add_argument("--spec", default=str(INSPECTION if name == "modpy" else SPEC), help="Module spec (its target names the Pi)")
         sub.add_argument("--target", default="pi", help="Target in the module spec")
         sub.add_argument("--host", help="Default: the target's host in the module spec")
         sub.add_argument("--user", help="SSH login; default: the target's user in the module spec")
@@ -335,7 +356,7 @@ def main():
         if name == "service":
             sub.add_argument("--build-on-pi", action="store_true",
                              help="build the image on the Pi (it needs to reach PyPI) instead of here")
-        if name == "camera":
+        if name == "modpy":
             sub.add_argument("--keys-from", metavar="USER@HOST", help="the computer whose stack keeps the images (the lab "
                              "server), to read its key from; default: this computer's aas/.env")
         if name in ("blink", "module"):

@@ -40,7 +40,7 @@ class Module(NamedTuple):
 MODULES = {"filling": Module("Filling", "Fill", True, 4840, 61499, "fillingModule", "Fill", stock=True),
            "stoppering": Module("Stoppering", "Press", True, 4841, 61511, "stopperingModule", stock=True),
            "capping": Module("Capping", "Crimp", False, 4843, 61512, "cappingModule", stock=True),      # 4842 is the planar table's
-           "inspection": Module("Inspection", "Inspect", False, 4844, 61513, "inspectionModule"),
+           "inspection": Module("Inspection", "Inspect", False, 4844, None, "inspectionModule"),
            # The robots' modules: one modpy serves the three.
            "loading": Module("Loading", "Place", False, 4845, None, "loadingModule", type="LoadingModule", described=True),
            "unloading": Module("Unloading", "Pick", False, 4845, None, "unloadingModule", type="UnloadingModule", described=True),

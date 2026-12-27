@@ -1,23 +1,27 @@
-# The robot modules on a Raspberry Pi, run in Python (modpy). On the Pi, in a folder with the
-# repositories side by side (deploy, aaspire-tools, aseptic-line), with the modules' AASX files
-# made on the PC (modreg package cell/modules/python/loading.yaml --out packages; the CAD is there)
-# copied to deploy/modpy/manifest/ (git ignores it: the CAD is not public):
-#   docker compose -f deploy/modpy/compose.yaml up -d --build | logs -f | ps
-# One OPC UA server for the modules this Pi runs, each below /Objects/<Module>, with its
-# <Module>.aasx. Beside the planar controller, which has
-# 4840, give it another --port.
+# One module run in Python (modpy) on its own Raspberry Pi, in ~/modpy (copied there by pi.py modpy, which also writes
+# .env and manifest/<Module>.aasx): the inspection module. One container is the whole module: OPC UA on 4840, its own
+# service on 8000 (health, position, AASX file; a camera's /snapshot.jpg and /stream.mjpg), announced by mDNS. There:
+#   docker compose up -d | ps | logs -f | restart
 services:
   modpy:
-    build:
-      context: ../..
-      dockerfile: deploy/modpy/Dockerfile
     image: modpy:latest
     container_name: modpy
     restart: unless-stopped
-    # Host network: the mDNS announcement on the Pi's own network, and OPC UA's endpoints carry the
-    # Pi's address.
-    network_mode: host
-    command: ["specs/loading.yaml", "--port", "4840", "--announce", "--packages", "/manifest"]
-    volumes:
-      - ./manifest:/manifest:ro
+    init: true
+    stop_signal: SIGINT                # it says goodbye by mDNS: the registration hears it at once
     stop_grace_period: 5s
+    # Host network: the announcement on the lab's network, and OPC UA's endpoints carry the Pi's address.
+    network_mode: host
+    user: "${UID:-1000}:${GID:-1000}"
+    group_add: ["${VIDEO_GID:-44}"]    # the video group's id on the Pi
+    # The video devices (major 81) as they come and go: a camera unplugged and plugged in again is found again.
+    device_cgroup_rules: ["c 81:* rmw"]
+    volumes:
+      - /dev:/dev
+      - ./manifest:/manifest:ro
+      - ./data:/data                   # its position, the last image's number, images still to be sent
+    environment:
+      IMAGE_STORE_KEY: ${IMAGE_STORE_KEY:-}
+      IMAGE_STORE_SECRET: ${IMAGE_STORE_SECRET:-}
+    command: ["specs/${SPEC:?which spec in cell/modules/python}", "--live", "--target", "${TARGET:-pi}", "--port", "4840",
+              "--announce", "--packages", "/manifest", "--service-port", "8000", "--data", "/data"]

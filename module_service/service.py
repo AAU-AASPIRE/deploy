@@ -21,8 +21,7 @@ homed, each skill's state; not its tags. The containers come from Docker's socke
 program from FORTE's boot file, the Pi from /proc and /sys.
 
 Settings (environment): OPCUA (opc.tcp://127.0.0.1:4840), PACKAGES (/manifest, the folder with <Module>.aasx),
-BOOT (/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock), CAMERA (http://127.0.0.1:8001/health, asked
-only where a container ``camera`` runs), ANNOUNCE (1).
+BOOT (/boot/forte.fboot), DATA (/data), DOCKER (/var/run/docker.sock), ANNOUNCE (1). A module run in Python (modpy) has this service in its own program.
 """
 from __future__ import annotations
 
@@ -47,7 +46,6 @@ PACKAGES = Path(os.environ.get("PACKAGES", "/manifest"))
 AASX = "application/asset-administration-shell-package"
 BOOT = Path(os.environ.get("BOOT", "/boot/forte.fboot"))
 DATA = Path(os.environ.get("DATA", "/data"))
-CAMERA = os.environ.get("CAMERA", "http://127.0.0.1:8001/health")       # an inspection module's camera service
 DOCKER = os.environ.get("DOCKER", "/var/run/docker.sock")
 ANNOUNCE = os.environ.get("ANNOUNCE", "1") != "0"
 PORTS = {"opcua": 4840, "management": 61499}
@@ -335,7 +333,6 @@ def judge(found: dict) -> tuple[str, list[str]]:
             degraded.append("the module's state not readable over OPC UA")
     elif module["state"] in TROUBLED:
         degraded.append(f"module {module['state']}")
-    degraded += found.get("camera") or []
     if not found["program"]["deployed"]:
         down.append("no program deployed")
     if found["pi"].get("temperature_c", 0) >= HOT_C:
@@ -350,15 +347,6 @@ _last: tuple[float, dict] | None = None
 _lock = asyncio.Lock()
 
 
-async def camera() -> list[str]:
-    """What is wrong with the module's cameras, as their service says."""
-    try:
-        async with httpx.AsyncClient(timeout=2.0) as client:
-            return [f"camera {p}" for p in (await client.get(CAMERA)).json()["problems"]]
-    except Exception:
-        return ["the camera service does not answer"]
-
-
 async def look() -> dict:
     found: dict = {"at": now()}
     try:
@@ -371,8 +359,6 @@ async def look() -> dict:
         found["module"] = await MODULE.read() if found["ports"]["opcua"] else None
     except Exception:
         found["module"] = None
-    if any(c["name"] == "camera" and c["state"] == "running" for c in found["containers"] or []):
-        found["camera"] = await camera()
     found["pi"] = pi()
     found["status"], found["problems"] = judge(found)
     return found

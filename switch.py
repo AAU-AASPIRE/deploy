@@ -87,14 +87,19 @@ def pi_mac(user: str, host: str) -> str | None:
     return mac(run.stdout.strip()) if run.returncode == 0 and run.stdout.strip() else None
 
 
+def on_pis() -> list[tuple]:
+    """(path, spec) of the modules with a Pi of their own, run by FORTE or in Python; not the robots', which run on the
+    lab's server (their target ``lab``)."""
+    found = [(path, load(path)) for path in sorted([*SPECS.glob("*.yaml"), *(SPECS / "python").glob("*.yaml")])]
+    return [(path, spec) for path, spec in found if "pi" in spec.targets and "lab" not in spec.targets]
+
+
 def modules(switch: Switch) -> list[dict]:
     """Each module spec with a Pi: its name, address, MAC and switch port."""
     where = {h["mac"]: h for h in switch.hosts()}
     found = []
-    for path in sorted(SPECS.glob("*.yaml")):
-        pi = load(path).targets.get("pi")
-        if pi is None:
-            continue
+    for path, spec in on_pis():
+        pi = spec.targets["pi"]
         address = pi_mac(pi.user, pi.host)
         host = where.get(address) if address else None
         found.append({"module": path.stem, "host": pi.host, "mac": address,

@@ -102,7 +102,7 @@ def test_an_ssh_that_fails_is_said_and_does_not_hide_the_abort(monkeypatch, caps
     assert "USE THE EMERGENCY STOP" in capsys.readouterr().out
 
 
-def test_the_camera_services_key_is_read_from_the_stacks_env_and_never_printed(tmp_path, monkeypatch, capsys):
+def test_the_cameras_key_is_read_from_the_stacks_env_and_never_printed(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(pi, "TOOLS", tmp_path)
     for name in ("IMAGE_STORE_KEY", "IMAGE_STORE_SECRET"):
         monkeypatch.delenv(name, raising=False)
@@ -115,11 +115,28 @@ def test_the_camera_services_key_is_read_from_the_stacks_env_and_never_printed(t
 
     ran = []
     monkeypatch.setattr(pi.subprocess, "run", lambda command, **options: ran.append((command, options.get("input"))))
-    monkeypatch.setattr(pi, "ship_image", lambda *args: ran.append((["ship", args[2]], None)))
-    pi.camera(type("Args", (), {"keys_from": None, "host": "inspection-module", "user": "admin", "target": "pi"}))
+    monkeypatch.setattr(pi, "ship_image", lambda *args: ran.append((["ship", args[2], *args[4]], None)))
+    monkeypatch.setattr(pi, "aas", lambda args, spec: ran.append((["aas", spec.module], None)))
+    pi.modpy(type("Args", (), {"keys_from": None, "host": "inspection-module", "user": "admin", "target": "pi", "spec": str(pi.INSPECTION)}))
+    assert [c for c, _ in ran if c[0] in ("ship", "aas")] == [["ship", "modpy:latest", "EXTRA"], ["aas", "Inspection"]]
     command, given = ran[-1]
-    assert given == b"IMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=a=b\n"
+    assert given == b"IMAGE_STORE_KEY=camera\nIMAGE_STORE_SECRET=a=b\n" and "SPEC=%s" in command[-1] and "inspection.yaml" in command[-1]
     assert not any("a=b" in part for c, _ in ran for part in c) and "a=b" not in capsys.readouterr().out
+
+
+def test_a_module_run_in_python_has_its_aasx_file_beside_its_program(monkeypatch, capsys):
+    from types import SimpleNamespace
+    aasx = pytest.importorskip("modreg.aasx")
+    sent = []
+    monkeypatch.setattr(aasx, "of", lambda profiles, title: f"PK {title} {len(profiles)}".encode())
+    monkeypatch.setattr(pi, "ssh", lambda args, command, stdin=None: sent.append((command, stdin)))
+    pi.aas(SimpleNamespace(spec=str(pi.INSPECTION), target="pi", host="172.20.100.148", user="admin"))
+    (command, data), = sent
+    assert data == b"PK Inspection 2" and "cd ~/modpy/manifest" in command and "forte" not in command
+    for fn in (pi.module, pi.modpy):                  # each says who runs it
+        wrong = pi.INSPECTION if fn is pi.module else pi.SPEC
+        with pytest.raises(SystemExit, match="is run"):
+            fn(SimpleNamespace(spec=str(wrong), target="pi", host="x", user="admin"))
 
 
 def test_only_the_modules_aasx_file_is_sent_and_forte_is_left_alone(monkeypatch, capsys):

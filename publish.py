@@ -13,7 +13,7 @@ line, and the modules on their Pis.
    flyways, the modules where their switch ports are, places.yaml): the line, the planar table and its
    shuttles as the controller describes them, the modules and their components, the products and
    their processes, each process checked. The modules are described for their Pis (``--target pi``),
-   so the DMP calls the modules that run; the inspection module, planned only, for the PC.
+   so the DMP calls the modules that run, the inspection module on its own Pi too.
 3. modules: the modules on their Pis that are not on the example line yet (the second stoppering module),
    each with its components, placed on the lab's table where the example line keeps it (north of flyway 0, as
    planar-controller's lab-places has it), so the agents and the Live view know where it works; on the lab
@@ -57,9 +57,10 @@ from aas_model.builder import build_from_model                 # noqa: E402
 from aas_model.part_instances import LOT_FACTORIES, PART_FACTORIES  # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
-from modreg import cad, model, profile as profiles              # noqa: E402
+from modreg import cad, model, profile as profiles, pymodules   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 from reconcile import as_people_left_it                         # noqa: E402
+from switch import on_pis                                       # noqa: E402
 
 # aas-model's example AASs (examples/aas: the filling module and its components, the vial, its batch, order and
 # filling slice), as they are exported there, and the Type AASs they are derived from
@@ -115,21 +116,20 @@ def modules_beside_the_line() -> dict[str, dict]:
 def pi_modules() -> dict[str, dict]:
     """Every module that runs on a Pi, each with its components, for its Pi, by idShort."""
     found = {}
-    for path in sorted(SPECS.glob("*.yaml")):
-        spec = load(path)
-        if "pi" not in spec.targets:
-            continue
-        for env in (model.build(p) for p in profiles.describe_all(spec, "pi", spec_path=path.relative_to(LINE).as_posix())):
+    for path, spec in on_pis():
+        described_by = pymodules if pymodules.runs_in_python(path) else profiles
+        for env in (model.build(p) for p in described_by.describe_all(spec, "pi", spec_path=path.relative_to(LINE).as_posix())):
             found[env["assetAdministrationShells"][0]["idShort"]] = env
     return found
 
 
 def robot_modules(host: str) -> dict[str, dict]:
     """The robot modules, run in Python at ``host``, each with its robot and gripper, by idShort."""
-    from modreg import pymodules
     found = {}
     for path in sorted((SPECS / "python").glob("*.yaml")):
         spec = load(path)
+        if "lab" not in spec.targets:                # on a Pi of its own (inspection)
+            continue
         for env in (model.build(p) for p in pymodules.describe_all(spec, next(iter(spec.targets)), f"opc.tcp://{host}:4840",
                                                                     path.relative_to(LINE).as_posix())):
             found[env["assetAdministrationShells"][0]["idShort"]] = env
