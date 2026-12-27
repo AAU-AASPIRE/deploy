@@ -102,6 +102,22 @@ def test_a_module_published_again_stays_where_somebody_put_it():
     assert (base(again)["X"]["value"], base(again)["Yaw"]["value"]) == ("960.0", "180.0") != (base(module)["X"]["value"], base(module)["Yaw"]["value"])
 
 
+def test_a_description_that_knows_no_place_takes_none_away():
+    """A module described from its spec alone (modreg, a Pi's own package) states its load, empty, and no Installation."""
+    from aas_model.resource_instances import RESOURCE_FACTORIES
+    from aas_model.resource_template.resources import place_iri
+    module = publish.environment(RESOURCE_FACTORIES["stopperingModule"]())
+    parameters = lambda env: next(s for s in env["submodels"] if s["idShort"] == "Parameters")["submodelElements"]  # noqa: E731
+    server, alone = Server(), json.loads(json.dumps(module))
+    server.held["submodels"] = {s["id"]: s for s in module["submodels"]}
+    parameters(alone)[:] = [e for e in parameters(alone) if e["idShort"] == "MaterialLoad"]
+    again = publish.as_people_left_it(server, alone)
+    assert sorted(e["idShort"] for e in parameters(again)) == ["Installation", "MaterialLoad"]
+    kept = next(e for e in parameters(again) if e["idShort"] == "Installation")
+    assert next(e for e in kept["value"] if e["idShort"] == "Place")["value"] == place_iri("N1")
+    assert [e["idShort"] for e in parameters(alone)] == ["MaterialLoad"]           # the description itself is not changed
+
+
 def test_every_lot_a_module_is_loaded_with_is_published():
     """And the part it is a lot of: an order cannot be checked against one the server does not have."""
     from aas_model.resource_instances import RESOURCE_FACTORIES

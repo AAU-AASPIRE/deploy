@@ -43,12 +43,14 @@ class Server:
         return []
 
     def element(self, path):
-        _, sm, _, *name = path.split("/")
+        _, sm, *name = path.split("/")                   # a submodel, or submodel-elements/<name> of it
         found = self.held["submodels"].get(unb64(sm))
-        return found, name[0] if name else None
+        return found, name[1] if len(name) > 1 else None
 
     def get(self, path, query=None):
         sm, name = self.element(path)
+        if name is None:
+            return copy.deepcopy(sm)
         return next((copy.deepcopy(e) for e in (sm or {}).get("submodelElements", []) if e["idShort"] == name), None)
 
     def call(self, method, path, body=None):
@@ -161,6 +163,21 @@ def test_a_changed_file_replaces_the_aass(line, package):
     changed.files["/aasx/files/stoppering.svg"] += b"<!-- another picture -->"
     events = made().run([plugged()], {0: changed}, now=1010.0)
     assert events[0]["done"][0] == "replaced" and len(server.published) == 6
+
+
+def test_a_module_registered_again_keeps_what_it_was_loaded_with(line, package):
+    """Its file says it holds nothing: what is in it only the person who loaded it knows."""
+    server, made, _ = line
+    made().run([plugged()], {0: package}, now=1000.0)
+    module = "https://smartproductionlab.aau.dk/aas/StopperingModule"
+    lot = lambda: next(e for e in next(e for e in server.held["submodels"][f"{module}/submodels/Parameters"]["submodelElements"]  # noqa: E731
+                                       if e["idShort"] == "MaterialLoad")["value"] if e["idShort"] == "Lot")
+    assert not lot().get("value")
+    lot()["value"] = f"{module}LotB"
+    ledger = made()
+    next(iter(ledger.ledger.assets.values()))["digest"] = "another"                 # its file changed since
+    assert "replaced" in ledger.run([plugged()], {0: package}, now=1100.0)[0]["done"]
+    assert lot()["value"] == f"{module}LotB"
 
 
 def test_an_aas_gone_from_the_server_is_published_again(line, package):

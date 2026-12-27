@@ -320,10 +320,12 @@ OF_THE_MODULE = {"Capacity", "Reserve"}         # of MaterialLoad: how much fits
 def as_people_left_it(server, env: dict) -> dict:
     """``env`` with what the server says people did to the module, which publishing it again does not change: what they loaded it
     with (Parameters/MaterialLoad, plan D84) and where they put it (Installation, plan D85), with its base's pose there. The amount
-    it starts with, should the state store have none (MaterialAmount's Initial), is then that load's."""
+    it starts with, should the state store have none (MaterialAmount's Initial), is then that load's. A description from the module's
+    spec alone (modreg) has the load, empty, but knows of no place: the Installation is then the server's as it is."""
     found = lambda elements, name: next((e for e in elements or [] if e.get("idShort") == name), None)  # noqa: E731
     parameters = found(env.get("submodels"), "Parameters")
     names = {e.get("idShort") for e in (parameters or {}).get("submodelElements") or []} & {"MaterialLoad", "Installation"}
+    names |= {"Installation"} if names else set()
     on_server = (server.get(f"submodels/{b64(parameters['id'])}") or {}).get("submodelElements") if names else None
     kept = {name: held for name in names if (held := found(on_server, name)) is not None}
     if not kept:                                                # not there yet, or as it was before 25 Dec
@@ -338,8 +340,12 @@ def as_people_left_it(server, env: dict) -> dict:
         if value is not None:
             element["value"] = value
 
+    stated = found(env["submodels"], "Parameters")["submodelElements"]
     for name, held in kept.items():
-        for element in found(found(env["submodels"], "Parameters")["submodelElements"], name)["value"]:
+        if (described := found(stated, name)) is None:
+            stated.append(held)
+            continue
+        for element in described["value"]:
             keep(element, held)
     variables = found(env["submodels"], "Variables") or {}
     amount = (found((kept.get("MaterialLoad") or {}).get("value"), "Amount") or {}).get("value")
