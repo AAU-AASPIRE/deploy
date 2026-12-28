@@ -1,0 +1,82 @@
+"""robotrun.py against a robot whose variables behave as its program answers them (AaspireVars' contract)."""
+from __future__ import annotations
+
+import pytest
+
+import robotrun
+from modpy.c3bridge import C3Error
+
+
+class Robot:
+    """KUKA4 with AaspireOutfeed waiting for a job; ``error``: what it answers instead of done."""
+
+    def __init__(self, error=0, **more):
+        self.error, self.jobs, self.log = error, [], []
+        self.v = {"$MODE_OP": "#T1", "$PRO_NAME1[]": '"AASPIREOUTFEED"', "$PRO_STATE1": "#P_ACTIVE", "AAS_READY": "TRUE", "AAS_START": "FALSE", "AAS_JOB": "0",
+                  "AAS_DONE": "FALSE", "AAS_ERROR": "FALSE", "AAS_ERROR_CODE": "0", "$OV_PRO": "100", "AAS_OFFSET_Z": "0.0", **more}
+        for n in range(1, 9):
+            self.v[f"TOOL_DATA[{n}]"] = self.v[f"BASE_DATA[{n}]"] = "{FRAME: X 0.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}"
+
+    def read(self, name):
+        if name not in self.v:
+            raise C3Error(name)
+        return self.v[name]
+
+    def write(self, name, value):
+        self.log.append(name)
+        self.v[name] = value
+        if name == "AAS_START" and value == "TRUE":
+            self.jobs.append({k: self.v.get(k) for k in ("AAS_JOB", "AAS_SLOT", "AAS_OFFSET_Z")})
+            self.v.update({"AAS_ERROR": "TRUE", "AAS_ERROR_CODE": str(self.error)} if self.error else {"AAS_DONE": "TRUE"})
+        elif name == "AAS_START":
+            self.v.update(AAS_DONE="FALSE", AAS_ERROR="FALSE", AAS_READY="TRUE")
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def run(monkeypatch):
+    sent = []
+    monkeypatch.setattr(robotrun, "TcpLink", lambda *a, **k: type("Link", (), {"close": lambda self: None})())
+    monkeypatch.setattr(robotrun, "send", lambda link, key, text, timeout: (sent.append(text), (0.01, ["OK"]))[1])
+    monkeypatch.setattr(robotrun.time, "sleep", lambda s: None)
+
+    def go(robot, *argv):
+        monkeypatch.setattr(robotrun, "C3Bridge", lambda *a, **k: robot)
+        return robotrun.main(["KUKA4", *argv]), sent
+    return go
+
+
+def test_a_cycle_is_the_jobs_and_the_gripper_in_their_order(run):
+    robot = Robot()
+    code, sent = run(robot, "cycle", "113", "--over", "50")
+    assert code == 0 and [j["AAS_JOB"] for j in robot.jobs] == ["2", "3", "1"]
+    assert all(j["AAS_SLOT"] == "113" and j["AAS_OFFSET_Z"] == "50" for j in robot.jobs)
+    assert robot.v["$OV_PRO"] == "10" and robot.v["AAS_START"] == "FALSE"
+    assert sent == [robotrun.message(3, w) for w in ("open", "close", "open")]
+    run(robot, "pick")
+    assert robot.jobs[-1]["AAS_OFFSET_Z"] == "0"                               # not the height of the job before
+
+
+@pytest.mark.parametrize("state", [{"$MODE_OP": "#AUT"}, {"$PRO_NAME1[]": '"MATRIXMAIN"'}, {"AAS_READY": "FALSE"}, {"AAS_START": "TRUE"}])
+def test_nothing_is_written_when_the_robot_is_not_ready(run, state, capsys):
+    robot = Robot(**state)
+    assert run(robot, "home")[0] == 1 and robot.log == [] and capsys.readouterr().err
+
+
+def test_an_error_ends_a_cycle_there(run, capsys):
+    robot = Robot(error=92)
+    code, sent = run(robot, "cycle", "125")
+    assert code == 2 and len(robot.jobs) == 1 and len(sent) == 1 and "cannot reach" in capsys.readouterr().out
+
+
+def test_only_our_own_tools_and_bases_are_entered(run, tmp_path):
+    robot, text = Robot(), "TOOL_DATA[6]={X 0.000,Y 0.000,Z 110.700,A 0.000,B 0.000,C 0.000}\nBASE_DATA[6]={X 1150.000,Y 1000.000,Z 134.000,A 90.000,B 0.000,C 0.000}\n"
+    (tmp_path / "AaspireSet.src").write_text(text)
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["TOOL_DATA[6]", "BASE_DATA[6]"]
+    robot.log.clear()
+    robot.v["BASE_DATA[6]"] = "{FRAME: X 5.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}"
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 1 and robot.log == []
+    (tmp_path / "AaspireSet.src").write_text(text.replace("BASE_DATA[6]", "BASE_DATA[1]"))
+    assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []

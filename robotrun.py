@@ -1,0 +1,185 @@
+"""One job of a robot's own program at a time, straight over its C3 Bridge, with its gripper: to see on the real robot whether its
+points are right, before its module runs it. The robot module (robotbench.py) is not needed for it and must not run a skill meanwhile.
+
+    python robotrun.py KUKA4 set --from ../aaspire-internal/cad/cell/robots/KUKA4     # its tools and bases, from AaspireSet.src; no motion
+    python robotrun.py KUKA4 home
+    python robotrun.py KUKA4 pick --over 50              # over the shuttle's place, 50 mm higher than for a pick
+    python robotrun.py KUKA4 place 113 --over 50         # over nest 1, slot 13
+    python robotrun.py KUKA4 place 113 --x 1.5 --y -0.5  # shifted, in the nest's base
+    python robotrun.py KUKA4 open                        # its gripper: open, close
+    python robotrun.py KUKA4 cycle 113 --over 50         # open, pick, close, place, open, home (KUKA1: from the nest to the shuttle)
+
+At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed), the enabling switch and Start held until it waits
+for a job. In T1 it moves only while a person holds both; let go and it stops. In AUT this program refuses, unless ``--aut``.
+
+The override is held at 10 % (``--override``). What is asked is said first, and where the tool point ended is read back. ``pick`` and
+``place`` are the robot's jobs 2 and 3, which go down with the gripper as it is: ``open`` it first.
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import re
+import sys
+import time
+
+import krl
+from gripper import HOST as ESP, PORT as ESP_PORT, message, send
+from modpy.c3bridge import C3Bridge, C3Error
+from modpy.c3bridge import krl as as_krl
+from modpy.devices import TcpLink
+
+PROGRAM = {"KUKA1": "AaspireInfeed", "KUKA4": "AaspireOutfeed", "KUKA5": "AaspireReject"}
+GRIPPER = {"KUKA1": 2, "KUKA4": 3, "KUKA5": 1}          # seen in the lab, 16 Dec 2026
+JOBS = {"home": 1, "pick": 2, "place": 3}
+ERRORS = {1: "no such job", 90: "a tool, a base, the home or a point is not filled in", 91: "no such nest or slot", 92: "the arm cannot reach it, or the air over it"}
+SLOT_JOB = {"KUKA1": "pick", "KUKA4": "place"}           # which of the two is at the nest
+
+
+class NotReady(Exception):
+    """Something at the robot is not as a job needs it; nothing was sent."""
+
+
+def numbers(text: str) -> dict[str, float]:
+    return {k: float(v) for k, v in re.findall(r"\b([XYZABC]|A[1-6])\s+(-?[\d.]+(?:E[-+]?\d+)?)", text)}
+
+
+def settings(text: str) -> dict[str, str]:
+    """The tools and bases AaspireSet.src enters: ours only (5, 6 and 8)."""
+    found = dict(re.findall(r"^((?:TOOL|BASE)_DATA\[\d+\])=(\{.*\})", text, re.M))
+    if not found or any(int(re.search(r"\d+", k)[0]) not in (5, 6, 8) for k in found):
+        raise ValueError("not an AaspireSet.src with tools and bases 5, 6 and 8 only")
+    return found
+
+
+def alike(a: str, b: str) -> bool:
+    a, b = numbers(a), numbers(b)
+    return all(abs(a.get(k, 0.0) - b.get(k, 0.0)) < 0.001 or abs(abs(a.get(k, 0.0) - b.get(k, 0.0)) - 360) < 0.001 for k in "XYZABC")
+
+
+def enter(bridge, text: str, replace: bool = False) -> list[str]:
+    """The tools and bases written and read back; one that holds something else is left alone unless ``replace``."""
+    wanted = settings(text)
+    has = {k: bridge.read(k) for k in wanted}
+    if (other := [k for k, v in has.items() if any(numbers(v).values()) and not alike(v, wanted[k])]) and not replace:
+        raise NotReady("already filled in with something else: " + ", ".join(f"{k} {has[k]}" for k in other) + " (--replace)")
+    for k, v in wanted.items():
+        bridge.write(k, v)
+        if not alike(bridge.read(k), v):
+            raise NotReady(f"{k} was not taken: it reads {bridge.read(k)}")
+    return [f"{k} = {v}" for k, v in wanted.items()]
+
+
+def check(bridge, robot: str, aut: bool = False) -> None:
+    """The program selected, in T1, waiting for a job; else what to do at the robot."""
+    values = {name: read(bridge, name) for name in ("$MODE_OP", "$PRO_NAME1[]", "$PRO_STATE1", "AAS_READY", "AAS_START")}
+    if values["$MODE_OP"] != "#T1" and not (aut and values["$MODE_OP"] == "#AUT"):
+        raise NotReady(f"it is in {values['$MODE_OP'].lstrip('#')}, not in T1")
+    if values["$PRO_NAME1[]"].strip('"').upper() != PROGRAM[robot].upper():
+        raise NotReady(f"select {PROGRAM[robot]} on the smartPAD (selected: {values['$PRO_NAME1[]'] or 'nothing'})")
+    if values["AAS_START"] == "TRUE":
+        raise NotReady("a job is already asked for (AAS_START): wait for it to end")
+    if values["AAS_READY"] != "TRUE":
+        raise NotReady("the program does not wait for a job: hold the enabling switch and Start until the robot is home and stands")
+
+
+def read(bridge, name: str) -> str:
+    try:
+        return bridge.read(name)
+    except C3Error:
+        return ""
+
+
+def job(bridge, number: int, writes: dict, seconds: float, say=print, sleep=time.sleep, clock=time.monotonic) -> int:
+    """The contract of AaspireVars: the job and what it needs, Start, the answer, Start off. The error code, 0 if none."""
+    for name, value in {"AAS_START": False, **writes, "AAS_JOB": number}.items():
+        bridge.write(name, as_krl(value))
+    sleep(0.2)
+    bridge.write("AAS_START", "TRUE")
+    end, told = clock() + seconds, False
+    try:
+        while True:
+            if read(bridge, "AAS_ERROR") == "TRUE":
+                return int(float(read(bridge, "AAS_ERROR_CODE") or 0)) or -1
+            if read(bridge, "AAS_DONE") == "TRUE":
+                return 0
+            if clock() > end:
+                raise TimeoutError(f"no answer after {seconds:.0f} s; the job is still the robot's: it goes on when Start is held")
+            if not told and read(bridge, "$PRO_STATE1") == "#P_STOP":
+                say("  it stands: hold the enabling switch and Start")
+                told = True
+            sleep(0.1)
+    finally:
+        bridge.write("AAS_START", "FALSE")
+
+
+def steps(robot: str, what: str) -> list[str]:
+    return ["open", "pick", "close", "place", "open", "home"] if what == "cycle" else [what]
+
+
+def where(bridge) -> str:
+    at, axes = numbers(read(bridge, "$POS_ACT")), numbers(read(bridge, "$AXIS_ACT"))
+    place = " ".join(f"{k} {at[k]:.2f}" for k in "XYZABC" if k in at) or "(no position)"
+    return f"at {place}   axes " + " ".join(f"{axes.get(f'A{i}', 0):.1f}" for i in range(1, 7))
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("robot", choices=PROGRAM)
+    p.add_argument("what", choices=["set", "home", "pick", "place", "open", "close", "cycle"])
+    p.add_argument("slot", nargs="?", type=int, help="the nest times 100 plus the slot: 113 is nest 1 (big vials), slot 13")
+    p.add_argument("--over", type=float, default=0.0, metavar="MM", help="stay this far over the point")
+    p.add_argument("--x", type=float, default=0.0, metavar="MM")
+    p.add_argument("--y", type=float, default=0.0, metavar="MM", help="shift the point, in the base it is given in")
+    p.add_argument("--product", type=int, choices=(1, 2, 3, 4), help="1 big vial, 2 small vial, 3 syringe, 4 cartridge (default: the slot's nest, or 1)")
+    p.add_argument("--override", type=int, default=10, metavar="PERCENT")
+    p.add_argument("--from", dest="folder", type=Path, help="set: the folder with the robot's AaspireSet.src")
+    p.add_argument("--replace", action="store_true", help="set: over tools and bases that hold something else")
+    p.add_argument("--aut", action="store_true", help="also in AUT, where nobody holds the enabling switch")
+    p.add_argument("--limit", type=float, default=180.0, help="seconds to wait for a job")
+    args = p.parse_args(argv)
+    if not 1 <= args.override <= 100 or not 0 <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
+        p.error("the override is 1 to 100, --over 0 to 150 mm, --x and --y at most 20 mm")
+    if args.what in ("cycle", SLOT_JOB.get(args.robot)) and not args.slot:
+        p.error("which slot, e.g. 113")
+
+    bridge, link = C3Bridge(*krl.address(args.robot), timeout=5.0), None
+    try:
+        if args.what == "set":
+            if args.folder is None:
+                p.error("set: --from which folder")
+            print("\n".join(enter(bridge, (args.folder / "AaspireSet.src").read_text(encoding="ascii"), args.replace)))
+            return 0
+        product = args.product or (args.slot // 100 if args.slot else 1)
+        for what in steps(args.robot, args.what):
+            if what in ("open", "close"):
+                link = link or TcpLink(f"esp {ESP}", ESP, ESP_PORT, timeout=3.0, stale=3.0)
+                took, answers = send(link, what, message(GRIPPER[args.robot], what), 4.0)
+                print(f"gripper {GRIPPER[args.robot]} {what}: {answers} in {took * 1000:.0f} ms")
+                time.sleep(1.0)
+                continue
+            check(bridge, args.robot, args.aut)
+            bridge.write("$OV_PRO", str(args.override))
+            writes = {"AAS_PRODUCT": product, "AAS_SLOT": args.slot or 0, "AAS_OFFSET_X": args.x, "AAS_OFFSET_Y": args.y, "AAS_OFFSET_Z": args.over}
+            print(f"{args.robot} {what} (job {JOBS[what]}), slot {args.slot or '-'}, {args.over:g} mm over the point, override {args.override} %", flush=True)
+            code = job(bridge, JOBS[what], writes, args.limit)
+            if code:
+                print(f"  error {code}: {ERRORS.get(code, 'unknown')}; it did not go there")
+                return 2
+            print("  there, " + where(bridge), flush=True)
+            for _ in range(50):                                      # ready again for the next
+                if read(bridge, "AAS_READY") == "TRUE":
+                    break
+                time.sleep(0.1)
+    except (NotReady, C3Error, OSError, TimeoutError, ValueError) as e:
+        print(f"{args.robot}: {e}", file=sys.stderr)
+        return 1
+    finally:
+        bridge.close()
+        if link is not None:
+            link.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

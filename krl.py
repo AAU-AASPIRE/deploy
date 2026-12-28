@@ -5,6 +5,7 @@ program files.
     python krl.py state KUKA1                 # mode, program and its state, path, drives, the job contract
     python krl.py list KUKA1                  # the Aaspire programs in KRC:\\R1\\Program
     python krl.py put KUKA1 AaspireTrial      # its .src and .dat from aseptic-line cell/robots/kuka, read back
+    python krl.py put KUKA4 AaspireVars --from ../aaspire-internal/cad/cell/robots/KUKA4      # with that robot's own values
     python krl.py get KUKA1 AaspireInfeed --out backup/   # read a program's files back from the robot
 
 KUKA1, KUKA4 and KUKA5 (or their modules' names: Loading, Unloading, Rejecting) are found in the robot
@@ -170,6 +171,7 @@ def main(argv=None) -> int:
     parser.add_argument("robot", help="KUKA1, KUKA4, KUKA5 or their modules' names")
     parser.add_argument("program", nargs="?", help="put, get: the program's name (its .src and .dat)")
     parser.add_argument("--out", type=Path, default=Path("."), help="get: where to write the files")
+    parser.add_argument("--from", dest="folder", type=Path, default=KRL, help="put: the folder with the files (default: the programs without values)")
     args = parser.parse_args(argv)
     if args.command in ("put", "get") and not args.program:
         parser.error(f"{args.command}: which program")
@@ -204,9 +206,9 @@ def main(argv=None) -> int:
                 found += 1
             return 0 if found else 1
 
-        files = [p for p in (KRL / f"{args.program}.src", KRL / f"{args.program}.dat") if p.exists()]
+        files = [p for p in (args.folder / f"{args.program}.src", args.folder / f"{args.program}.dat") if p.exists()]
         if not files:
-            sys.exit(f"no {args.program}.src or .dat in {KRL}")
+            sys.exit(f"no {args.program}.src or .dat in {args.folder}")
         there = {n.lower() for n in bridge.names()}
         clash = [p.name for p in files if p.name.lower() in there or p.stem.lower() in there]
         if clash:
