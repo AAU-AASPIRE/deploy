@@ -115,12 +115,17 @@ def unsaved(path: Path) -> str:
                       *([f"{ahead} commits not pushed"] if ahead else [])])
 
 
+def lost() -> str:
+    """What a reset would lose, by repository; "" when nothing."""
+    found = {name: unsaved(ROOT / name) for name, _, _ in REPOS if (ROOT / name / ".git").exists()}
+    return "; ".join(f"{name}: {what}" for name, what in found.items() if what)
+
+
 def pull() -> bool:
     """Clone or reset every repository to its remote branch; True when this one (deploy) changed. Nothing is
     touched when one of them holds work that the reset would lose."""
-    lost = {name: unsaved(ROOT / name) for name, _, _ in REPOS if (ROOT / name / ".git").exists()}
-    if any(lost.values()):
-        sys.exit("Not pulled, a reset would lose work: " + "; ".join(f"{n}: {what}" for n, what in lost.items() if what))
+    if work := lost():
+        sys.exit(f"Not pulled, a reset would lose work: {work}")
     changed = False
     for name, url, branch in REPOS:
         path = ROOT / name
@@ -278,9 +283,8 @@ def snapshot(name: str) -> int:
     if any(service(c) == "agents" and c["State"]["Running"] for c in found):
         sys.exit("The line's agents run, and starting them again would reset and home every module: stop them first "
                  "(docker stop lab-agents), and start them again with the go of whoever is at the line.")
-    lost = {n: unsaved(ROOT / n) for n, _, _ in REPOS if (ROOT / n / ".git").exists()}
-    if any(lost.values()):
-        sys.exit("Not kept, a commit alone would not bring it back: " + "; ".join(f"{n}: {w}" for n, w in lost.items() if w))
+    if work := lost():
+        sys.exit(f"Not kept, a commit alone would not bring it back: {work}")
     partial = SNAPSHOTS / f".{name}.partial"       # its name only once it is whole
     partial.mkdir(parents=True, mode=0o700)
     kept = {"made": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -417,10 +421,10 @@ def main(argv=None) -> int:
             return 0
     if args.command == "deploy":
         environment(host)
-        if not args.agents:                     # not left running from an earlier deploy with --agents
-            compose("rm", "--stop", "--force", "agents", "gateway")
         if args.agents:                         # their image is built on the services'
             compose("build", "skill-service")
+        else:                                   # not left running from an earlier deploy with --agents
+            compose("rm", "--stop", "--force", "agents", "gateway")
         compose("up", "-d", "--build", "--remove-orphans", agents=args.agents)
     return 0 if check(args.wait, host) else 1
 
