@@ -41,12 +41,12 @@ class NotReady(Exception):
 
 
 def numbers(text: str) -> dict[str, float]:
-    return {k: float(v) for k, v in re.findall(r"\b([XYZABC]|A[1-6])\s+(-?[\d.]+(?:E[-+]?\d+)?)", text)}
+    return {k: float(v) for k, v in re.findall(r"\b([XYZABCM]|A[1-6])\s+(-?[\d.]+(?:E[-+]?\d+)?)", text)}
 
 
 def settings(text: str) -> dict[str, str]:
     """The tools and bases AaspireSet.src enters: ours only (5, 6 and 8)."""
-    found = dict(re.findall(r"^((?:TOOL|BASE)_DATA\[\d+\])=(\{.*\})", text, re.M))
+    found = dict(re.findall(r"^((?:TOOL|BASE|LOAD)_DATA\[\d+\])=(\{.*\})", text, re.M))
     if not found or any(int(re.search(r"\d+", k)[0]) not in (5, 6, 8) for k in found):
         raise ValueError("not an AaspireSet.src with tools and bases 5, 6 and 8 only")
     return found
@@ -54,14 +54,20 @@ def settings(text: str) -> dict[str, str]:
 
 def alike(a: str, b: str) -> bool:
     a, b = numbers(a), numbers(b)
-    return all(abs(a.get(k, 0.0) - b.get(k, 0.0)) < 0.001 or abs(abs(a.get(k, 0.0) - b.get(k, 0.0)) - 360) < 0.001 for k in "XYZABC")
+    return all(abs(a.get(k, 0.0) - b.get(k, 0.0)) < 0.001 or abs(abs(a.get(k, 0.0) - b.get(k, 0.0)) - 360) < 0.001 for k in "XYZABCM")
+
+
+def empty(value: str) -> bool:
+    """Nothing entered yet: all zero, or a load of -1 kg."""
+    n = numbers(value)
+    return not any(n.values()) or n.get("M", 0.0) < 0
 
 
 def enter(bridge, text: str, replace: bool = False) -> list[str]:
     """The tools and bases written and read back; one that holds something else is left alone unless ``replace``."""
     wanted = settings(text)
     has = {k: bridge.read(k) for k in wanted}
-    if (other := [k for k, v in has.items() if any(numbers(v).values()) and not alike(v, wanted[k])]) and not replace:
+    if (other := [k for k, v in has.items() if not empty(v) and not alike(v, wanted[k])]) and not replace:
         raise NotReady("already filled in with something else: " + ", ".join(f"{k} {has[k]}" for k in other) + " (--replace)")
     for k, v in wanted.items():
         bridge.write(k, v)

@@ -80,3 +80,11 @@ def test_only_our_own_tools_and_bases_are_entered(run, tmp_path):
     assert run(robot, "set", "--from", str(tmp_path))[0] == 1 and robot.log == []
     (tmp_path / "AaspireSet.src").write_text(text.replace("BASE_DATA[6]", "BASE_DATA[1]"))
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
+
+
+def test_a_load_not_entered_yet_is_filled_in(run, tmp_path):
+    robot = Robot(**{"LOAD_DATA[6]": "{LOAD: M -1.00000, CM {FRAME: X 0.0, Y 0.0, Z 0.0, A 0.0, B 0.0, C 0.0}, J {INERTIA: X 0.0, Y 0.0, Z 0.0}}"})
+    (tmp_path / "AaspireSet.src").write_text("LOAD_DATA[6]={M 3.0,CM {X 60.0,Y 0.0,Z 80.0,A 0.0,B 0.0,C 0.0},J {X 0.045,Y 0.045,Z 0.045}}\n")
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["LOAD_DATA[6]"]
+    robot.v["LOAD_DATA[6]"] = robot.v["LOAD_DATA[6]"].replace("M 3.0", "M 0.4")
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 1
