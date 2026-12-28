@@ -34,15 +34,16 @@ class Module(NamedTuple):
     example_point: str = "Process"
     type: str | None = None     # its Type AAS, where the spec names none
     robot: bool = False         # a robot's: from nest to shuttle or back
+    nest: int = 0               # which of the nests its program knows (1 big vials 19 mm, 2 small vials 12 mm, 3 syringes, 4 cartridges)
 
 
 MODULES = {"filling": Module("Filling", "Fill", True, 4840, 61499, "fillingModule", "Fill"),
            "stoppering": Module("Stoppering", "Press", True, 4841, 61511, "stopperingModule"),
            "capping": Module("Capping", "Crimp", False, 4843, 61512, "cappingModule"),      # 4842 is the planar table's
            "inspection": Module("Inspection", "Inspect", False, 4844, None, "inspectionModule"),
-           # The robots' modules: one modpy serves the three.
-           "loading": Module("Loading", "Place", False, 4845, None, "loadingModule", type="LoadingModule", robot=True),
-           "unloading": Module("Unloading", "Pick", False, 4845, None, "unloadingModule", type="UnloadingModule", robot=True),
+           # The robots' modules: one modpy serves the three. Nest 1 stands in for the 2R vial's until that is measured.
+           "loading": Module("Loading", "Place", False, 4845, None, "loadingModule", type="LoadingModule", robot=True, nest=1),
+           "unloading": Module("Unloading", "Pick", False, 4845, None, "unloadingModule", type="UnloadingModule", robot=True, nest=1),
            "rejecting": Module("Rejecting", "Pick", False, 4845, None, "rejectingModule", type="RejectingModule", robot=True)}
 
 

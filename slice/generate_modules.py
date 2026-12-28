@@ -66,7 +66,8 @@ def child(of: dict | None, *names: str) -> dict | None:
     return of
 
 
-HELD = ("MaterialLoad", "Installation")
+MIRRORED = ("MaterialLoad", "Installation")     # what a mapping puts into the state store
+HELD = (*MIRRORED, "NestPlaces")
 
 
 def held(env: dict, module: common.Module) -> dict:
@@ -92,7 +93,7 @@ def held(env: dict, module: common.Module) -> dict:
     mappings = lambda of: of["AssetInterfacesMappingConfiguration"]["submodelElements"][0]  # noqa: E731
     of_these = lambda m: f'"{parameters["id"]}"' in json.dumps(m)  # noqa: E731
     mirrored = [m for m in mappings(ours)["value"] if of_these(m)]
-    if len(mirrored) != len(parameters["submodelElements"]):
+    if len(mirrored) != sum(e["idShort"] in MIRRORED for e in parameters["submodelElements"]):
         raise ValueError(f"{module.capability}: {len(mirrored)} mappings for {[e['idShort'] for e in parameters['submodelElements']]}")
     mappings(theirs)["value"] = [m for m in mappings(theirs)["value"] if not of_these(m)] + mirrored
     return env
@@ -102,7 +103,8 @@ def fixed(env: dict, module: common.Module, given: dict[str, float]) -> dict:
     """``env`` with the parameters of its skill that are no choice of the plan's (a Range would be one) as the values sent."""
     properties = child(capabilities(env)["OfferedCapabilities", module.capability], "PropertySet")
     for name, value in given.items():
-        held = child(child(properties, name), "Value")
+        if (held := child(child(properties, name), "Value")) is None:      # it follows from the module's state: the next slot
+            continue
         for bound in ("min", "max"):
             held.pop(bound, None)
         held.update(modelType="Property", valueType="xs:double", value=str(float(value)))
@@ -129,8 +131,9 @@ def generate(name: str, host: str) -> list[dict]:
                                                          opcua=f"opc.tcp://{host}:{module.opcua}")]
     env = placed(envs[0], module)
     if module.robot:
-        # Which slot of which nest: 0, the robot's program counts them (the spec's default).
-        given = {p: decl.default for p, decl in spec.composites[module.capability].parameters.items()}
+        # Which nest, and where the module does not count its slots (the bin's): 0, the robot's program does (the spec's default).
+        given = {p: decl.default for p, decl in spec.composites[module.capability].parameters.items()} | (
+            {"Nest": module.nest} if module.nest else {})
         env = fixed(env, module, given)
     env = held(env, module)
     return [env, *envs[1:]]
