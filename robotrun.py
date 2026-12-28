@@ -123,13 +123,23 @@ def job(bridge, number: int, writes: dict, seconds: float, say=print, sleep=time
         bridge.write(name, as_krl(value))
     sleep(0.2)
     bridge.write("AAS_START", "TRUE")
-    end, told = clock() + seconds, False
+    end, told, idle = clock() + seconds, False, 0
     try:
         while True:
             if read(bridge, "AAS_ERROR") == "TRUE":
                 return int(float(read(bridge, "AAS_ERROR_CODE") or 0)) or -1
             if read(bridge, "AAS_DONE") == "TRUE":
                 return 0
+            # neither waiting nor at it: the program was started again from its top, where it wants to see Start off first
+            idle = idle + 1 if "TRUE" not in (read(bridge, "AAS_READY"), read(bridge, "AAS_BUSY")) else 0
+            if idle >= 10:
+                bridge.write("AAS_START", "FALSE")
+                say("  the program was started again: hold Start, it goes home and then on with the job")
+                while clock() < end and "TRUE" not in (read(bridge, "AAS_READY"), read(bridge, "AAS_BUSY"), read(bridge, "AAS_DONE")):
+                    sleep(0.1)
+                if read(bridge, "AAS_READY") == "TRUE":
+                    bridge.write("AAS_START", "TRUE")
+                idle, told = 0, True
             if clock() > end:
                 raise TimeoutError(f"no answer after {seconds:.0f} s; the job is still the robot's: it goes on when Start is held")
             if not told and read(bridge, "$PRO_STATE1") == "#P_STOP":

@@ -71,6 +71,23 @@ def test_an_error_ends_a_cycle_there(run, capsys):
     assert code == 2 and len(robot.jobs) == 1 and len(sent) == 1 and "cannot reach" in capsys.readouterr().out
 
 
+def test_a_program_started_again_gets_the_job_anew(run, capsys):
+    class Again(Robot):
+        """Started from its top while a job was asked for: it waits for Start to go off, then does the job on the next Start."""
+        fresh = True
+
+        def write(self, name, value):
+            if name == "AAS_START" and value == "TRUE" and self.fresh:
+                self.fresh = False
+                self.v.update(AAS_START="TRUE", AAS_READY="FALSE")
+            else:
+                super().write(name, value)
+
+    robot = Again()
+    assert run(robot, "pick", "--over", "50")[0] == 0
+    assert [j["AAS_JOB"] for j in robot.jobs] == ["2"] and robot.v["AAS_START"] == "FALSE" and "started again" in capsys.readouterr().out
+
+
 def test_only_our_own_tools_and_bases_are_entered(run, tmp_path):
     robot, text = Robot(), "TOOL_DATA[6]={X 0.000,Y 0.000,Z 110.700,A 0.000,B 0.000,C 0.000}\nBASE_DATA[6]={X 1150.000,Y 1000.000,Z 134.000,A 90.000,B 0.000,C 0.000}\n"
     (tmp_path / "AaspireSet.src").write_text(text)
