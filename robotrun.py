@@ -183,8 +183,9 @@ def main(argv=None) -> int:
     p.add_argument("--aut", action="store_true", help="also in AUT, where nobody holds the enabling switch")
     p.add_argument("--limit", type=float, default=180.0, help="seconds to wait for a job")
     args = p.parse_args(argv)
-    if not 1 <= args.override <= 100 or not 0 <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
-        p.error("the override is 1 to 100, --over 0 to 150 mm, --x and --y at most 20 mm")
+    low = -1 if (args.robot, args.what) == ("KUKA1", "place") else 0            # its program stays 1 mm high there: -1 to grip at the shuttle
+    if not 1 <= args.override <= 100 or not low <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
+        p.error("the override is 1 to 100, --over 0 to 150 mm (KUKA1 place: from -1), --x and --y at most 20 mm")
     if args.tip is not None and (args.what not in ("pick", "place") or args.robot != "KUKA4" or args.over or not 0 <= args.tip <= 100):
         p.error("--tip is 0 to 100 mm, for pick and place of KUKA4, without --over")
     if args.what in ("cycle", SLOT_JOB.get(args.robot)) and not args.slot:

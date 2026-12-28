@@ -42,9 +42,9 @@ def run(monkeypatch):
     monkeypatch.setattr(robotrun, "send", lambda link, key, text, timeout: (sent.append(text), (0.01, ["OK"]))[1])
     monkeypatch.setattr(robotrun.time, "sleep", lambda s: None)
 
-    def go(robot, *argv):
+    def go(robot, *argv, name="KUKA4"):
         monkeypatch.setattr(robotrun, "C3Bridge", lambda *a, **k: robot)
-        return robotrun.main(["KUKA4", *argv]), sent
+        return robotrun.main([name, *argv]), sent
     return go
 
 
@@ -110,6 +110,14 @@ def test_the_points_are_entered_with_the_bases(run, tmp_path):
     robot.log.clear()
     robot.v["AAS_BUSY"] = "TRUE"
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
+
+
+def test_only_kuka1_goes_a_millimetre_lower_at_the_shuttle(run):
+    robot = Robot(**{"$PRO_NAME1[]": '"AASPIREINFEED"'})
+    assert run(robot, "place", "--product", "3", "--over", "-1", name="KUKA1")[0] == 0 and float(robot.jobs[-1]["AAS_OFFSET_Z"]) == -1
+    for wrong in (("KUKA1", "place", "-1.5"), ("KUKA4", "pick", "-1")):
+        with pytest.raises(SystemExit):
+            run(robot, wrong[1], "--over", wrong[2], name=wrong[0])
 
 
 def test_the_correction_of_axis_4_is_entered_where_there_is_one(run, tmp_path):
