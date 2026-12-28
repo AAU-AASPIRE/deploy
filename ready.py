@@ -22,7 +22,7 @@ import requests
 import lab_server
 import register
 
-SERVER = "172.20.100.172"
+SERVER = lab_server.SERVER
 OK, TODO, LEFT_OUT = "ok", "TO DO", "left out"
 OPEN = ("Released", "InProduction", "Interrupted")
 ON_THE_SERVER_ONLY = ("MongoDB", "State store")
@@ -200,7 +200,7 @@ def main(argv=None) -> int:
         rows = look(args.host, args.without, args.before_agents)
         left = [r for r in rows if r[1] == TODO]
         if rows != last:
-            print(show(rows) + f"\n{len(left)} to do" if left else show(rows) + "\nReady", flush=True)
+            print(show(rows), f"{len(left)} to do" if left else "Ready", sep="\n", flush=True)
             last = rows
         if not left or not args.wait:
             break

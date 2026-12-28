@@ -6,8 +6,8 @@ motion under a watchdog. Only with someone at the bench: Reset and Home drive th
     python bench.py home                       # Reset, which homes the axis; stopped if not home in time
     python bench.py move --to 10               # MoveAxis 10 mm away from the switch, then Home
     python bench.py move --to 40 --stay        # ... and stay there, e.g. to measure a position
-    python bench.py run --skill Capping --spec cell/modules/capping.yaml   # a module level skill
-    python bench.py home --spec cell/modules/stoppering.yaml --limit 12
+    python bench.py run --skill Capping --spec ../aseptic-line/cell/modules/capping.yaml   # a module level skill
+    python bench.py home --spec ../aseptic-line/cell/modules/stoppering.yaml --limit 12
 
 The module, its Pi, its axis (the equipment with a position), the axis's home switch and its speed
 come from the module spec (default cell/modules/filling.yaml, target pi). A motion's watchdog is a

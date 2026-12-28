@@ -8,7 +8,6 @@ sets the duty cycle; so does an IO_AO whose address names the channel (it sets i
 from contextlib import contextmanager
 from pathlib import Path
 import shutil
-import socket
 import subprocess
 import time
 

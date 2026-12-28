@@ -2,7 +2,7 @@
 MoveAxis over OPC UA, every move under bench.py's watchdog. Only with someone at the bench.
 
     python jog.py                                   # the filling module's axis, interactively
-    python jog.py --spec cell/modules/stoppering.yaml
+    python jog.py --spec ../aseptic-line/cell/modules/stoppering.yaml
     python jog.py --do "+20; mark FillPosition; -5; mark Rim"     # the commands given, then quit
 
 Commands (several on a line, separated by ;):

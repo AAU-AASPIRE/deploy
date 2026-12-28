@@ -207,8 +207,8 @@ def rows(args) -> None:
     header = next((row for row in table if "_field" in row), [])
     found = sorted((r[header.index("_measurement")], r[header.index("_field")], r[header.index("_time")], r[header.index("_value")])
                    for r in table if r is not header and r != header and len(r) == len(header))
-    for measurement, field, time, value in found:
-        print(f"{measurement:28} {field:48} {value:>12}  {time}")
+    for measurement, field, at, value in found:
+        print(f"{measurement:28} {field:48} {value:>12}  {at}")
     if not found:
         print(f"No rows of {args.asset} in the last {args.since}")
 
