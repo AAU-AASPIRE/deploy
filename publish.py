@@ -47,12 +47,6 @@ sys.path.insert(0, str(LINE / "cell" / "examples"))
 
 from basyx.aas.adapter.json import json_serialization          # noqa: E402
 
-try:                                                            # aas-model before the merge of 26 Nov
-    from aas_pydantic.convert_util import strip_temp_id_short_attributes   # noqa: E402
-except ImportError:                                             # the merged aas-model needs no stripping
-    def strip_temp_id_short_attributes(store):                  # noqa: E302
-        return store
-
 from aas_model.builder import build_from_model                 # noqa: E402
 from aas_model.part_instances import LOT_FACTORIES, PART_FACTORIES  # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
@@ -87,11 +81,7 @@ def parts_and_lots() -> dict[str, dict]:
 
 def environment(resource) -> dict:
     """One of aas-model's resources as an AAS environment."""
-    store = build_from_model(resource)
-    # The items of a SubmodelElementList carry their idShort in a temporary Property on the way
-    # through the conversion; it must not be published (the DMP refuses the mapping that has it).
-    strip_temp_id_short_attributes(store)
-    return json.loads(json_serialization.object_store_to_json(store))
+    return json.loads(json_serialization.object_store_to_json(build_from_model(resource)))
 
 
 def modules_beside_the_line() -> dict[str, dict]:
