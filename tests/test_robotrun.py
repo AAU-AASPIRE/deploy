@@ -112,12 +112,40 @@ def test_the_points_are_entered_with_the_bases(run, tmp_path):
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
 
 
-def test_only_kuka1_goes_a_millimetre_lower_at_the_shuttle(run):
-    robot = Robot(**{"$PRO_NAME1[]": '"AASPIREINFEED"'})
+def test_only_kuka1_goes_lower_at_the_shuttle_and_never_under_the_place(run, capsys):
+    robot = Robot(**{"$PRO_NAME1[]": '"AASPIREINFEED"'})                                       # the program from before AAS_DROP_SHUTTLE stays 1 mm high
     assert run(robot, "place", "--product", "3", "--over", "-1", name="KUKA1")[0] == 0 and float(robot.jobs[-1]["AAS_OFFSET_Z"]) == -1
-    for wrong in (("KUKA1", "place", "-1.5"), ("KUKA4", "pick", "-1")):
+    robot.log.clear()
+    assert run(robot, "place", "--product", "3", "--over", "-1.5", name="KUKA1")[0] == 1 and robot.log == []
+    robot.v["AAS_DROP_SHUTTLE[3]"] = "45.0"
+    assert run(robot, "place", "--product", "3", "--over", "-45", name="KUKA1")[0] == 0 and float(robot.jobs[-1]["AAS_OFFSET_Z"]) == -45
+    robot.log.clear()
+    assert run(robot, "place", "--product", "3", "--over", "-46", name="KUKA1")[0] == 1 and robot.log == [] and "1 mm under the place" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        run(robot, "pick", "--over", "-1")
+
+
+def test_the_nests_are_told_their_holders(run, capsys):
+    robot = Robot(**{f"AAS_NEST_BASE[{n}]": "6" for n in range(1, 5)})
+    assert run(robot, "nests")[0] == 0 and robot.log == [] and capsys.readouterr().out.count("S3") == 4
+    assert run(robot, "nests", "3=E1", "1=s3")[0] == 0 and robot.log == ["AAS_NEST_BASE[3]", "AAS_NEST_BASE[1]"]
+    assert robot.v["AAS_NEST_BASE[3]"] == "7" and "nest 3 (syringes): E1" in capsys.readouterr().out
+    for wrong in (["3=W1"], ["5=S3"], ["3"]):                                                  # W1 is KUKA1's
         with pytest.raises(SystemExit):
-            run(robot, wrong[1], "--over", wrong[2], name=wrong[0])
+            run(robot, "nests", *wrong)
+    robot.log.clear()
+    robot.v["AAS_BUSY"] = "TRUE"
+    assert run(robot, "nests", "3=S3")[0] == 1 and robot.log == []
+    assert run(Robot(), "nests")[0] == 1 and "knows only the holder at S3" in capsys.readouterr().err
+
+
+def test_the_second_holders_base_and_turn_are_entered(run, tmp_path):
+    (tmp_path / "AaspireSet.src").write_text("BASE_DATA[7]={X 160.000,Y 90.000,Z 119.000,A 0.000,B 0.000,C 0.000}\n")
+    (tmp_path / "AaspireVars.dat").write_text("DECL GLOBAL REAL AAS_NEST_A7=-90.00   ; the turn\n")
+    robot = Robot(AAS_NEST_A7="0.0")
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["BASE_DATA[7]", "AAS_NEST_A7"]
+    robot = Robot()                                                                            # a program that knows only its first holder
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["BASE_DATA[7]"]
 
 
 def test_the_correction_of_axis_4_is_entered_where_there_is_one(run, tmp_path):

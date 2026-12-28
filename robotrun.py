@@ -2,6 +2,7 @@
 points are right, before its module runs it. The robot module (robotbench.py) is not needed for it and must not run a skill meanwhile.
 
     python robotrun.py KUKA4 set --from ../aaspire-internal/cad/cell/robots/KUKA4     # its tools, bases and points, from AaspireSet.src and AaspireVars.dat; no motion
+    python robotrun.py KUKA1 nests                       # which holder each nest stands in; to change it: nests 1=S1 3=W1 (big vials at S1, syringes at W1)
     python robotrun.py KUKA4 home
     python robotrun.py KUKA4 pick --over 50              # over the shuttle's place, 50 mm higher than for a pick
     python robotrun.py KUKA4 place 113 --over 50         # over nest 1, slot 13
@@ -38,6 +39,7 @@ JOBS = {"home": 1, "pick": 2, "place": 3}
 ERRORS = {1: "no such job", 90: "a tool, a base, the home or a point is not filled in", 91: "no such nest or slot", 92: "the arm cannot reach it, or the air over it", 93: "it ended more than 5 mm beside a place it went to joint by joint"}
 POINTER, RING = 50.0, 25.0                               # the pointer's end under the tool point; AAS_P_SHUTTLE over the holder's rim (aaspire-internal cad/teaching, cad/cell)
 PLUG = {1: 0.0, 2: -10.0, 3: 22.0, 4: 4.0}                # each nest's own plugs: their points over those of the big vial's nest, where base 6 is
+HOLDERS = {"KUKA1": {"S1": 6, "W1": 7}, "KUKA4": {"S3": 6, "E1": 7}}           # a robot's two nest holders and their bases
 SLOT_JOB = {"KUKA1": "pick", "KUKA4": "place"}           # which of the two is at the nest
 
 
@@ -50,16 +52,16 @@ def numbers(text: str) -> dict[str, float]:
 
 
 def settings(text: str) -> dict[str, str]:
-    """The tools and bases AaspireSet.src enters: ours only (5, 6 and 8)."""
+    """The tools and bases AaspireSet.src enters: ours only (5 to 9)."""
     found = dict(re.findall(r"^((?:TOOL|BASE|LOAD)_DATA\[\d+\])=(\{.*\})", text, re.M))
-    if not found or any(int(re.search(r"\d+", k)[0]) not in (5, 6, 8) for k in found):
-        raise ValueError("not an AaspireSet.src with tools and bases 5, 6 and 8 only")
+    if not found or any(int(re.search(r"\d+", k)[0]) not in (5, 6, 7, 8, 9) for k in found):
+        raise ValueError("not an AaspireSet.src with tools and bases 5 to 9 only")
     return found
 
 
 def points(text: str) -> dict[str, str]:
     """The home, the points, axis 4's correction, the nest's turn and its places' distances, as this robot's AaspireVars.dat has them."""
-    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|TRIM4|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M)
+    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A7?|TRIM4|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M)
                 + re.findall(r"^(AAS_NEST_PITCH_[XY]\[\d\])=(-?[\d.]+)", text, re.M))
 
 
@@ -91,6 +93,8 @@ def enter(bridge, text: str, replace: bool = False, dat: str = "") -> list[str]:
     wanted = {**settings(text), **points(dat)}
     if float(wanted.get("AAS_TRIM4", 0)) == 0 and not read(bridge, "AAS_TRIM4"):
         wanted.pop("AAS_TRIM4", None)                                             # a robot with the program from before it, and nothing to correct
+    if not read(bridge, "AAS_NEST_A7"):
+        wanted.pop("AAS_NEST_A7", None)                                           # one that knows only its first holder
     if dat and (read(bridge, "AAS_BUSY") == "TRUE" or read(bridge, "AAS_START") == "TRUE"):
         raise NotReady("it is at a job: wait for it to end")
     has = {k: bridge.read(k) for k in wanted}
@@ -101,6 +105,19 @@ def enter(bridge, text: str, replace: bool = False, dat: str = "") -> list[str]:
         if not alike(bridge.read(k), v):
             raise NotReady(f"{k} was not taken: it reads {bridge.read(k)}")
     return [f"{k} = {v}" for k, v in wanted.items()]
+
+
+def nests(bridge, robot: str, wanted: dict[int, str]) -> list[str]:
+    """Which holder each product's nest stands in, after ``wanted`` (nest: holder) is entered."""
+    holders = HOLDERS[robot]
+    if wanted and (read(bridge, "AAS_BUSY") == "TRUE" or read(bridge, "AAS_START") == "TRUE"):
+        raise NotReady("it is at a job: wait for it to end")
+    if not read(bridge, "AAS_NEST_BASE[1]"):
+        raise NotReady(f"its program knows only the holder at {next(iter(holders))}: it needs the files of 28 Dec 2026 or later")
+    for nest, holder in wanted.items():
+        bridge.write(f"AAS_NEST_BASE[{nest}]", str(holders[holder]))
+    names = {str(v): k for k, v in holders.items()}
+    return [f"nest {n} ({what}): {names.get(read(bridge, f'AAS_NEST_BASE[{n}]'), '?')}" for n, what in enumerate(("big vials", "small vials", "syringes", "cartridges"), 1)]
 
 
 def check(bridge, robot: str, aut: bool = False) -> None:
@@ -169,8 +186,8 @@ def where(bridge) -> str:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("robot", choices=PROGRAM)
-    p.add_argument("what", choices=["set", "home", "pick", "place", "open", "close", "cycle"])
-    p.add_argument("slot", nargs="?", type=int, help="the nest times 100 plus the slot: 113 is nest 1 (big vials), slot 13")
+    p.add_argument("what", choices=["set", "nests", "home", "pick", "place", "open", "close", "cycle"])
+    p.add_argument("slot", nargs="*", help="the nest times 100 plus the slot: 113 is nest 1 (big vials), slot 13; for nests: 3=W1, syringes at W1")
     p.add_argument("--over", type=float, default=0.0, metavar="MM", help="stay this far over the point")
     p.add_argument("--tip", type=float, metavar="MM", help="instead of --over, with the pointer in the gripper: its end this far over the plug's point or the holder's rim")
     p.add_argument("--x", type=float, default=0.0, metavar="MM")
@@ -183,9 +200,18 @@ def main(argv=None) -> int:
     p.add_argument("--aut", action="store_true", help="also in AUT, where nobody holds the enabling switch")
     p.add_argument("--limit", type=float, default=180.0, help="seconds to wait for a job")
     args = p.parse_args(argv)
-    low = -1 if (args.robot, args.what) == ("KUKA1", "place") else 0            # its program stays 1 mm high there: -1 to grip at the shuttle
+    given = {}
+    try:
+        if args.what == "nests":
+            given = {int(n): h.upper() for n, h in (s.split("=") for s in args.slot)}
+        args.slot = int(args.slot[0]) if args.slot and args.what != "nests" else None
+    except ValueError:
+        p.error("a slot is a number, e.g. 113; a nest's holder is e.g. 3=W1")
+    if args.what == "nests" and (args.robot not in HOLDERS or any(n not in (1, 2, 3, 4) or h not in HOLDERS[args.robot] for n, h in given.items())):
+        p.error("nests 1 to 4, at " + " or ".join(HOLDERS.get(args.robot, ["no holder: this robot has none"])))
+    low = -60 if (args.robot, args.what) == ("KUKA1", "place") else 0           # its program lets go over the place there: less, to grip at the shuttle
     if not 1 <= args.override <= 100 or not low <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
-        p.error("the override is 1 to 100, --over 0 to 150 mm (KUKA1 place: from -1), --x and --y at most 20 mm")
+        p.error("the override is 1 to 100, --over 0 to 150 mm (KUKA1 place: also under 0, as far as it lets go over the place), --x and --y at most 20 mm")
     if args.tip is not None and (args.what not in ("pick", "place") or args.robot != "KUKA4" or args.over or not 0 <= args.tip <= 100):
         p.error("--tip is 0 to 100 mm, for pick and place of KUKA4, without --over")
     if args.what in ("cycle", SLOT_JOB.get(args.robot)) and not args.slot:
@@ -199,6 +225,9 @@ def main(argv=None) -> int:
             dat = args.folder / "AaspireVars.dat"
             print("\n".join(enter(bridge, (args.folder / "AaspireSet.src").read_text(encoding="ascii"), args.replace, dat.read_text(encoding="ascii") if dat.exists() else "")))
             return 0
+        if args.what == "nests":
+            print("\n".join(nests(bridge, args.robot, given)))
+            return 0
         product = args.product or (args.slot // 100 if args.slot else 0 if (args.robot, args.what) == ("KUKA1", "place") else 1)      # 0: the program knows what it picked
         for what in steps(args.robot, args.what):
             if what in ("open", "close"):
@@ -210,6 +239,10 @@ def main(argv=None) -> int:
             check(bridge, args.robot, args.aut)
             if args.tip is not None:
                 args.over = over(bridge, what, product, args.tip)
+            if args.over < 0:                                         # never under the place itself
+                drop = float(read(bridge, f"AAS_DROP_SHUTTLE[{product}]") or 1.0) if product else 1.0
+                if args.over < -drop:
+                    raise NotReady(f"that is {-drop - args.over:g} mm under the place: it lets go {drop:g} mm over it" + ("" if product else " (say which --product)"))
             bridge.write("$OV_PRO", str(args.override))
             writes = {"AAS_PRODUCT": product, "AAS_SLOT": args.slot or 0, "AAS_OFFSET_X": args.x, "AAS_OFFSET_Y": args.y, "AAS_OFFSET_Z": args.over}
             print(f"{args.robot} {what} (job {JOBS[what]}), slot {args.slot or '-'}, {args.over:g} mm over the point, override {args.override} %", flush=True)
