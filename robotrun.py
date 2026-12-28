@@ -57,8 +57,9 @@ def settings(text: str) -> dict[str, str]:
 
 
 def points(text: str) -> dict[str, str]:
-    """The home, the points and the nest's turn, as this robot's AaspireVars.dat has them."""
-    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M))
+    """The home, the points, the nest's turn and its places' distances, as this robot's AaspireVars.dat has them."""
+    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M)
+                + re.findall(r"^(AAS_NEST_PITCH_[XY]\[\d\])=(-?[\d.]+)", text, re.M))
 
 
 def over(bridge, what: str, product: int, tip: float) -> float:

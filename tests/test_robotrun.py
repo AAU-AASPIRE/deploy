@@ -100,13 +100,13 @@ def test_only_our_own_tools_and_bases_are_entered(run, tmp_path):
 
 
 def test_the_points_are_entered_with_the_bases(run, tmp_path):
-    robot = Robot(AAS_NEST_A="0.0", AAS_HOME="{E6AXIS: A1 45.0, A2 -95.3, A3 107.0, A4 0.0, A5 78.3, A6 135.0, E1 0.0}")
+    robot = Robot(**{"AAS_NEST_PITCH_Y[1]": "40.0"}, AAS_NEST_A="0.0", AAS_HOME="{E6AXIS: A1 45.0, A2 -95.3, A3 107.0, A4 0.0, A5 78.3, A6 135.0, E1 0.0}")
     (tmp_path / "AaspireSet.src").write_text("TOOL_DATA[6]={X 0.000,Y 0.000,Z 109.100,A 0.000,B 0.000,C 0.000}\n")
     (tmp_path / "AaspireVars.dat").write_text("DECL GLOBAL REAL AAS_FAST=0.1      ; m/s\nDECL GLOBAL E6AXIS AAS_HOME={A1 45.0,A2 -95.269,A3 107.337,A4 0.0,A5 77.932,A6 135.0,E1 0.0}\n"
-                                             "DECL GLOBAL REAL AAS_NEST_A=90.00   ; the turn\n")
+                                             "DECL GLOBAL REAL AAS_NEST_A=90.00   ; the turn\nDECL GLOBAL REAL AAS_NEST_PITCH_Y[4]\nAAS_NEST_PITCH_Y[1]=-40.0\n")
     assert run(robot, "set", "--from", str(tmp_path))[0] == 1 and robot.log == []                # the home holds something else
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 0
-    assert robot.log == ["TOOL_DATA[6]", "AAS_HOME", "AAS_NEST_A"] and robot.v["AAS_NEST_A"] == "90.00"
+    assert robot.log == ["TOOL_DATA[6]", "AAS_HOME", "AAS_NEST_A", "AAS_NEST_PITCH_Y[1]"] and robot.v["AAS_NEST_A"] == "90.00"
     robot.log.clear()
     robot.v["AAS_BUSY"] = "TRUE"
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
