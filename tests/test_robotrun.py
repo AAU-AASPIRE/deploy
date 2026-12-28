@@ -53,7 +53,7 @@ def test_a_cycle_is_the_jobs_and_the_gripper_in_their_order(run):
     code, sent = run(robot, "cycle", "113", "--over", "50")
     assert code == 0 and [j["AAS_JOB"] for j in robot.jobs] == ["2", "3", "1"]
     assert all(j["AAS_SLOT"] == "113" and j["AAS_OFFSET_Z"] == "50" for j in robot.jobs)
-    assert robot.v["$OV_PRO"] == "10" and robot.v["AAS_START"] == "FALSE"
+    assert robot.v["$OV_PRO"] == "100" and robot.v["AAS_START"] == "FALSE"
     assert sent == [robotrun.message(3, w) for w in ("open", "close", "open")]
     run(robot, "pick")
     assert robot.jobs[-1]["AAS_OFFSET_Z"] == "0"                               # not the height of the job before
@@ -80,6 +80,29 @@ def test_only_our_own_tools_and_bases_are_entered(run, tmp_path):
     assert run(robot, "set", "--from", str(tmp_path))[0] == 1 and robot.log == []
     (tmp_path / "AaspireSet.src").write_text(text.replace("BASE_DATA[6]", "BASE_DATA[1]"))
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
+
+
+def test_the_points_are_entered_with_the_bases(run, tmp_path):
+    robot = Robot(AAS_NEST_A="0.0", AAS_HOME="{E6AXIS: A1 45.0, A2 -95.3, A3 107.0, A4 0.0, A5 78.3, A6 135.0, E1 0.0}")
+    (tmp_path / "AaspireSet.src").write_text("TOOL_DATA[6]={X 0.000,Y 0.000,Z 109.100,A 0.000,B 0.000,C 0.000}\n")
+    (tmp_path / "AaspireVars.dat").write_text("DECL GLOBAL REAL AAS_FAST=0.1      ; m/s\nDECL GLOBAL E6AXIS AAS_HOME={A1 45.0,A2 -95.269,A3 107.337,A4 0.0,A5 77.932,A6 135.0,E1 0.0}\n"
+                                             "DECL GLOBAL REAL AAS_NEST_A=90.00   ; the turn\n")
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 1 and robot.log == []                # the home holds something else
+    assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 0
+    assert robot.log == ["TOOL_DATA[6]", "AAS_HOME", "AAS_NEST_A"] and robot.v["AAS_NEST_A"] == "90.00"
+    robot.log.clear()
+    robot.v["AAS_BUSY"] = "TRUE"
+    assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
+
+
+def test_the_pointers_end_is_what_tip_says(run):
+    robot = Robot(**{"AAS_NEST_Z[1]": "16.15", "AAS_SHUTTLE_Z[1]": "8.15"})
+    run(robot, "place", "101", "--tip", "10")
+    assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 16.15 - 1)         # the program itself stays 1 mm high at the nest
+    run(robot, "pick", "--tip", "10")
+    assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 25 - 8.15)
+    with pytest.raises(SystemExit):
+        run(robot, "home", "--tip", "10")
 
 
 def test_a_load_not_entered_yet_is_filled_in(run, tmp_path):

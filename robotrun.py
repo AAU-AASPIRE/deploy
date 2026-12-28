@@ -1,18 +1,20 @@
 """One job of a robot's own program at a time, straight over its C3 Bridge, with its gripper: to see on the real robot whether its
 points are right, before its module runs it. The robot module (robotbench.py) is not needed for it and must not run a skill meanwhile.
 
-    python robotrun.py KUKA4 set --from ../aaspire-internal/cad/cell/robots/KUKA4     # its tools and bases, from AaspireSet.src; no motion
+    python robotrun.py KUKA4 set --from ../aaspire-internal/cad/cell/robots/KUKA4     # its tools, bases and points, from AaspireSet.src and AaspireVars.dat; no motion
     python robotrun.py KUKA4 home
     python robotrun.py KUKA4 pick --over 50              # over the shuttle's place, 50 mm higher than for a pick
     python robotrun.py KUKA4 place 113 --over 50         # over nest 1, slot 13
     python robotrun.py KUKA4 place 113 --x 1.5 --y -0.5  # shifted, in the nest's base
+    python robotrun.py KUKA4 place 101 --tip 10          # the pointer in the gripper: its end 10 mm over the point of the plug in slot 1
+    python robotrun.py KUKA4 pick --tip 10               # and 10 mm over the rim of the shuttle's holder
     python robotrun.py KUKA4 open                        # its gripper: open, close
     python robotrun.py KUKA4 cycle 113 --over 50         # open, pick, close, place, open, home (KUKA1: from the nest to the shuttle)
 
 At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed), the enabling switch and Start held until it waits
 for a job. In T1 it moves only while a person holds both; let go and it stops. In AUT this program refuses, unless ``--aut``.
 
-The override is held at 10 % (``--override``). What is asked is said first, and where the tool point ended is read back. ``pick`` and
+The override is set to 100 % (``--override``): the program's own speeds are low, 0.1 m/s and the last 30 mm at 0.02 (AAS_FAST, AAS_SLOW). What is asked is said first, and where the tool point ended is read back. ``pick`` and
 ``place`` are the robot's jobs 2 and 3, which go down with the gripper as it is: ``open`` it first.
 """
 from __future__ import annotations
@@ -33,6 +35,7 @@ PROGRAM = {"KUKA1": "AaspireInfeed", "KUKA4": "AaspireOutfeed", "KUKA5": "Aaspir
 GRIPPER = {"KUKA1": 2, "KUKA4": 3, "KUKA5": 1}          # seen in the lab, 16 Dec 2026
 JOBS = {"home": 1, "pick": 2, "place": 3}
 ERRORS = {1: "no such job", 90: "a tool, a base, the home or a point is not filled in", 91: "no such nest or slot", 92: "the arm cannot reach it, or the air over it"}
+POINTER, RING = 50.0, 25.0                               # the pointer's end under the tool point; AAS_P_SHUTTLE over the holder's rim (aaspire-internal cad/teaching, cad/cell)
 SLOT_JOB = {"KUKA1": "pick", "KUKA4": "place"}           # which of the two is at the nest
 
 
@@ -52,20 +55,38 @@ def settings(text: str) -> dict[str, str]:
     return found
 
 
+def points(text: str) -> dict[str, str]:
+    """The home, the points and the nest's turn, as this robot's AaspireVars.dat has them."""
+    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M))
+
+
+def over(bridge, what: str, product: int, tip: float) -> float:
+    """AAS_OFFSET_Z for the pointer's end ``tip`` mm over a plug's point (at the nest) or the rim of the holder (at the shuttle)."""
+    at_nest = what == "place"
+    z = float(bridge.read(f"AAS_{'NEST' if at_nest else 'SHUTTLE'}_Z[{product}]"))
+    return round(tip + (POINTER - 1.0 - z if at_nest else POINTER - RING - z), 3)
+
+
 def alike(a: str, b: str) -> bool:
+    if "{" not in a + b:
+        return abs(float(a) - float(b)) < 0.001
     a, b = numbers(a), numbers(b)
-    return all(abs(a.get(k, 0.0) - b.get(k, 0.0)) < 0.001 or abs(abs(a.get(k, 0.0) - b.get(k, 0.0)) - 360) < 0.001 for k in "XYZABCM")
+    return all(abs(a.get(k, 0.0) - b.get(k, 0.0)) < 0.001 or abs(abs(a.get(k, 0.0) - b.get(k, 0.0)) - 360) < 0.001 for k in a.keys() | b.keys())
 
 
 def empty(value: str) -> bool:
     """Nothing entered yet: all zero, or a load of -1 kg."""
+    if "{" not in value:
+        return float(value) == 0
     n = numbers(value)
     return not any(n.values()) or n.get("M", 0.0) < 0
 
 
-def enter(bridge, text: str, replace: bool = False) -> list[str]:
-    """The tools and bases written and read back; one that holds something else is left alone unless ``replace``."""
-    wanted = settings(text)
+def enter(bridge, text: str, replace: bool = False, dat: str = "") -> list[str]:
+    """The tools, the bases and the points of ``dat`` written and read back; nothing is, if one holds something else, unless ``replace``."""
+    wanted = {**settings(text), **points(dat)}
+    if dat and (read(bridge, "AAS_BUSY") == "TRUE" or read(bridge, "AAS_START") == "TRUE"):
+        raise NotReady("it is at a job: wait for it to end")
     has = {k: bridge.read(k) for k in wanted}
     if (other := [k for k, v in has.items() if not empty(v) and not alike(v, wanted[k])]) and not replace:
         raise NotReady("already filled in with something else: " + ", ".join(f"{k} {has[k]}" for k in other) + " (--replace)")
@@ -135,17 +156,20 @@ def main(argv=None) -> int:
     p.add_argument("what", choices=["set", "home", "pick", "place", "open", "close", "cycle"])
     p.add_argument("slot", nargs="?", type=int, help="the nest times 100 plus the slot: 113 is nest 1 (big vials), slot 13")
     p.add_argument("--over", type=float, default=0.0, metavar="MM", help="stay this far over the point")
+    p.add_argument("--tip", type=float, metavar="MM", help="instead of --over, with the pointer in the gripper: its end this far over the plug's point or the holder's rim")
     p.add_argument("--x", type=float, default=0.0, metavar="MM")
     p.add_argument("--y", type=float, default=0.0, metavar="MM", help="shift the point, in the base it is given in")
     p.add_argument("--product", type=int, choices=(1, 2, 3, 4), help="1 big vial, 2 small vial, 3 syringe, 4 cartridge (default: the slot's nest, or 1)")
-    p.add_argument("--override", type=int, default=10, metavar="PERCENT")
-    p.add_argument("--from", dest="folder", type=Path, help="set: the folder with the robot's AaspireSet.src")
-    p.add_argument("--replace", action="store_true", help="set: over tools and bases that hold something else")
+    p.add_argument("--override", type=int, default=100, metavar="PERCENT")
+    p.add_argument("--from", dest="folder", type=Path, help="set: the folder with the robot's AaspireSet.src and AaspireVars.dat")
+    p.add_argument("--replace", action="store_true", help="set: over tools, bases and points that hold something else")
     p.add_argument("--aut", action="store_true", help="also in AUT, where nobody holds the enabling switch")
     p.add_argument("--limit", type=float, default=180.0, help="seconds to wait for a job")
     args = p.parse_args(argv)
     if not 1 <= args.override <= 100 or not 0 <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
         p.error("the override is 1 to 100, --over 0 to 150 mm, --x and --y at most 20 mm")
+    if args.tip is not None and (args.what not in ("pick", "place") or args.robot != "KUKA4" or args.over or not 0 <= args.tip <= 100):
+        p.error("--tip is 0 to 100 mm, for pick and place of KUKA4, without --over")
     if args.what in ("cycle", SLOT_JOB.get(args.robot)) and not args.slot:
         p.error("which slot, e.g. 113")
 
@@ -154,7 +178,8 @@ def main(argv=None) -> int:
         if args.what == "set":
             if args.folder is None:
                 p.error("set: --from which folder")
-            print("\n".join(enter(bridge, (args.folder / "AaspireSet.src").read_text(encoding="ascii"), args.replace)))
+            dat = args.folder / "AaspireVars.dat"
+            print("\n".join(enter(bridge, (args.folder / "AaspireSet.src").read_text(encoding="ascii"), args.replace, dat.read_text(encoding="ascii") if dat.exists() else "")))
             return 0
         product = args.product or (args.slot // 100 if args.slot else 1)
         for what in steps(args.robot, args.what):
@@ -165,6 +190,8 @@ def main(argv=None) -> int:
                 time.sleep(1.0)
                 continue
             check(bridge, args.robot, args.aut)
+            if args.tip is not None:
+                args.over = over(bridge, what, product, args.tip)
             bridge.write("$OV_PRO", str(args.override))
             writes = {"AAS_PRODUCT": product, "AAS_SLOT": args.slot or 0, "AAS_OFFSET_X": args.x, "AAS_OFFSET_Y": args.y, "AAS_OFFSET_Z": args.over}
             print(f"{args.robot} {what} (job {JOBS[what]}), slot {args.slot or '-'}, {args.over:g} mm over the point, override {args.override} %", flush=True)
