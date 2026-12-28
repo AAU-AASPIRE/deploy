@@ -175,6 +175,7 @@ def main(argv=None) -> int:
     p.add_argument("--override", type=int, default=100, metavar="PERCENT")
     p.add_argument("--from", dest="folder", type=Path, help="set: the folder with the robot's AaspireSet.src and AaspireVars.dat")
     p.add_argument("--replace", action="store_true", help="set: over tools, bases and points that hold something else")
+    p.add_argument("--wait", type=float, default=1.0, metavar="S", help="after the gripper opened or closed (default 1 s)")
     p.add_argument("--aut", action="store_true", help="also in AUT, where nobody holds the enabling switch")
     p.add_argument("--limit", type=float, default=180.0, help="seconds to wait for a job")
     args = p.parse_args(argv)
@@ -199,7 +200,7 @@ def main(argv=None) -> int:
                 link = link or TcpLink(f"esp {ESP}", ESP, ESP_PORT, timeout=3.0, stale=3.0)
                 took, answers = send(link, what, message(GRIPPER[args.robot], what), 4.0)
                 print(f"gripper {GRIPPER[args.robot]} {what}: {answers} in {took * 1000:.0f} ms")
-                time.sleep(1.0)
+                time.sleep(max(args.wait, 0.0))
                 continue
             check(bridge, args.robot, args.aut)
             if args.tip is not None:
