@@ -5,11 +5,11 @@
     python pi.py blink                    # blink the green on-board LED (ACT)
     python pi.py blink --line 17          # blink an LED on header pin 11 (GPIO17)
     python pi.py module                   # run the module (cell/modules/filling.yaml) on its Pi
-    python pi.py module --spec cell/modules/stoppering.yaml --print   # show the boot file
+    python pi.py module --spec ../aseptic-line/cell/modules/stoppering.yaml --print   # show the boot file
     python pi.py aas --spec <spec>        # only the module's AASX file (its AASs, pictures, CAD): the program runs on
     python pi.py log
     python pi.py service                  # the module service (module_service/) on port 8000, beside FORTE
-    python pi.py modpy --spec cell/modules/python/inspection.yaml   # a module run in Python instead of FORTE (modpy/): all of it
+    python pi.py modpy --spec ../aseptic-line/cell/modules/python/inspection.yaml   # a module run in Python instead of FORTE (modpy/): all of it
     python pi.py pools                    # Docker's own networks out of the lab network (172.20.0.0/15)
 
 The Pi's address and login are the ``pi`` target's ``host`` and ``user`` in the module spec
@@ -63,6 +63,11 @@ PWMCHIP = "eclipse4diac::io::pwmsysfs::PWMChip"
 ONBOARD_LED = 42  # Pi 4: ACT LED on gpiochip0
 LEDS_DRIVER = "/sys/bus/platform/drivers/leds-gpio"
 
+def scp(args, *files, to: str):
+    """Copy files into a folder of the login's home on the Pi (or to a name in it)."""
+    subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:{to}"], check=True)
+
+
 def ssh(args, command, stdin=None):
     """Run a shell command on the Pi; ``stdin`` is sent as UTF-8 bytes with LF line ends (bytes as they are).
 
@@ -107,11 +112,10 @@ def install(args):
     ssh(args, "systemctl --user disable --now forte 2>/dev/null; rm -f ~/.config/systemd/user/forte.service; "
               "mkdir -p ~/forte/boot ~/forte/manifest && touch ~/forte/boot/forte.fboot")
     # The image takes the binary as "forte", whatever the file is called here (forte-runtime's bin/forte-aarch64).
-    subprocess.run(["scp", "-q", str(forte), f"{args.user}@{args.host}:forte/forte"], check=True)
+    scp(args, forte, to="forte/forte")
     # From Windows the file arrives without its executable bit, and the image keeps the file's mode.
     ssh(args, "chmod 755 ~/forte/forte")
-    files = [DOCKER / f for f in ("Dockerfile", "compose.yaml", ".dockerignore")]
-    subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:forte/"], check=True)
+    scp(args, *(DOCKER / f for f in ("Dockerfile", "compose.yaml", ".dockerignore")), to="forte/")
     if args.lds:
         # The discovery server FORTE registers at (compose.yaml, extra_hosts); other lines of .env are kept.
         name, _, address = args.lds.partition("=")
@@ -247,8 +251,7 @@ def service(args):
     container is not touched) and show its health. The lab's Pis reach no package index (since Dec 2026), so
     by default its image is built here for arm64 and loaded on the Pi (``--build-on-pi``: built there)."""
     ssh(args, "mkdir -p ~/module-service/data ~/forte/manifest ~/forte/boot")
-    files = [SERVICE / f for f in ("service.py", "Dockerfile", "compose.yaml")]
-    subprocess.run(["scp", "-q", *map(str, files), f"{args.user}@{args.host}:module-service/"], check=True)
+    scp(args, *(SERVICE / f for f in ("service.py", "Dockerfile", "compose.yaml")), to="module-service/")
     if not args.build_on_pi:
         ship_image(args, SERVICE, "module-service:latest")
     # The login's ids for the container's user, and the docker group's for reading Docker's socket.
@@ -287,7 +290,7 @@ def modpy(args):
     camera = any("camera" in (eq.device or {}) for eq in spec.equipment.values())
     keys = image_store_keys(args.keys_from) if camera else {}
     ssh(args, "mkdir -p ~/modpy/data ~/modpy/manifest")
-    subprocess.run(["scp", "-q", str(MODPY / "compose.yaml"), f"{args.user}@{args.host}:modpy/"], check=True)
+    scp(args, MODPY / "compose.yaml", to="modpy/")
     ship_image(args, ROOT, "modpy:latest", MODPY / "Dockerfile", {"EXTRA": CAMERA_PACKAGES} if camera else {})
     aas(args, spec)
     # The key comes in on stdin, so that no command line holds it; .env is the login's only.
