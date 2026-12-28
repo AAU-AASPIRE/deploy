@@ -9,6 +9,7 @@ points are right, before its module runs it. The robot module (robotbench.py) is
     python robotrun.py KUKA4 place 101 --tip 10          # the pointer in the gripper: its end 10 mm over the point of the plug in slot 1
     python robotrun.py KUKA4 pick --tip 10               # and 10 mm over the rim of the shuttle's holder
     python robotrun.py KUKA4 open                        # its gripper: open, close
+    python robotrun.py KUKA1 place --product 3 --over 15 # KUKA1 has its nest at pick and the shuttle at place: 15 mm over a syringe on the shuttle
     python robotrun.py KUKA4 cycle 113 --over 50         # open, pick, close, place, open, home (KUKA1: from the nest to the shuttle)
 
 At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed), the enabling switch and Start held until it waits
@@ -172,7 +173,7 @@ def main(argv=None) -> int:
     p.add_argument("--tip", type=float, metavar="MM", help="instead of --over, with the pointer in the gripper: its end this far over the plug's point or the holder's rim")
     p.add_argument("--x", type=float, default=0.0, metavar="MM")
     p.add_argument("--y", type=float, default=0.0, metavar="MM", help="shift the point, in the base it is given in")
-    p.add_argument("--product", type=int, choices=(1, 2, 3, 4), help="1 big vial, 2 small vial, 3 syringe, 4 cartridge (default: the slot's nest, or 1)")
+    p.add_argument("--product", type=int, choices=(1, 2, 3, 4), help="1 big vial, 2 small vial, 3 syringe, 4 cartridge (default: the slot's nest, or 1; KUKA1 place: that of the nest it picked from)")
     p.add_argument("--override", type=int, default=100, metavar="PERCENT")
     p.add_argument("--from", dest="folder", type=Path, help="set: the folder with the robot's AaspireSet.src and AaspireVars.dat")
     p.add_argument("--replace", action="store_true", help="set: over tools, bases and points that hold something else")
@@ -195,7 +196,7 @@ def main(argv=None) -> int:
             dat = args.folder / "AaspireVars.dat"
             print("\n".join(enter(bridge, (args.folder / "AaspireSet.src").read_text(encoding="ascii"), args.replace, dat.read_text(encoding="ascii") if dat.exists() else "")))
             return 0
-        product = args.product or (args.slot // 100 if args.slot else 1)
+        product = args.product or (args.slot // 100 if args.slot else 0 if (args.robot, args.what) == ("KUKA1", "place") else 1)      # 0: the program knows what it picked
         for what in steps(args.robot, args.what):
             if what in ("open", "close"):
                 link = link or TcpLink(f"esp {ESP}", ESP, ESP_PORT, timeout=3.0, stale=3.0)
