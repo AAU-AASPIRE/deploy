@@ -58,8 +58,8 @@ def settings(text: str) -> dict[str, str]:
 
 
 def points(text: str) -> dict[str, str]:
-    """The home, the points, the nest's turn and its places' distances, as this robot's AaspireVars.dat has them."""
-    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M)
+    """The home, the points, axis 4's correction, the nest's turn and its places' distances, as this robot's AaspireVars.dat has them."""
+    return dict(re.findall(r"^DECL GLOBAL \w+ (AAS_(?:HOME|NEST_A|TRIM4|P_SHUTTLE|P_BIN))=(\{.*?\}|-?[\d.]+)", text, re.M)
                 + re.findall(r"^(AAS_NEST_PITCH_[XY]\[\d\])=(-?[\d.]+)", text, re.M))
 
 
@@ -89,6 +89,8 @@ def empty(value: str) -> bool:
 def enter(bridge, text: str, replace: bool = False, dat: str = "") -> list[str]:
     """The tools, the bases and the points of ``dat`` written and read back; nothing is, if one holds something else, unless ``replace``."""
     wanted = {**settings(text), **points(dat)}
+    if float(wanted.get("AAS_TRIM4", 0)) == 0 and not read(bridge, "AAS_TRIM4"):
+        wanted.pop("AAS_TRIM4", None)                                             # a robot with the program from before it, and nothing to correct
     if dat and (read(bridge, "AAS_BUSY") == "TRUE" or read(bridge, "AAS_START") == "TRUE"):
         raise NotReady("it is at a job: wait for it to end")
     has = {k: bridge.read(k) for k in wanted}

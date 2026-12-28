@@ -112,6 +112,16 @@ def test_the_points_are_entered_with_the_bases(run, tmp_path):
     assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 1 and robot.log == []
 
 
+def test_the_correction_of_axis_4_is_entered_where_there_is_one(run, tmp_path):
+    (tmp_path / "AaspireSet.src").write_text("TOOL_DATA[6]={X 0.000,Y 0.000,Z 109.100,A 0.000,B 0.000,C 0.000}\n")
+    (tmp_path / "AaspireVars.dat").write_text("DECL GLOBAL REAL AAS_TRIM4=-5.50   ; axis 4\n")
+    robot = Robot(AAS_TRIM4="-5.92000")
+    assert run(robot, "set", "--from", str(tmp_path), "--replace")[0] == 0 and robot.v["AAS_TRIM4"] == "-5.50"
+    (tmp_path / "AaspireVars.dat").write_text("DECL GLOBAL REAL AAS_TRIM4=0.0\n")
+    robot = Robot(AAS_TRIM4="")                                                                # the program from before it
+    assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["TOOL_DATA[6]"]
+
+
 def test_the_pointers_end_is_what_tip_says(run):
     robot = Robot(**{"AAS_NEST_Z[1]": "16.15", "AAS_SHUTTLE_Z[1]": "8.15"})
     run(robot, "place", "101", "--tip", "10")
