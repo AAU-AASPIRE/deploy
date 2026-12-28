@@ -116,6 +116,9 @@ def test_the_pointers_end_is_what_tip_says(run):
     robot = Robot(**{"AAS_NEST_Z[1]": "16.15", "AAS_SHUTTLE_Z[1]": "8.15"})
     run(robot, "place", "101", "--tip", "10")
     assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 16.15 - 1)         # the program itself stays 1 mm high at the nest
+    robot.v["AAS_NEST_Z[3]"] = "31.8"
+    run(robot, "place", "301", "--tip", "10")                                                  # the syringe's nest is 22 mm higher, and so are its plugs
+    assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 + 22 - 31.8 - 1)
     run(robot, "pick", "--tip", "10")
     assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 25 - 8.15)
     with pytest.raises(SystemExit):
