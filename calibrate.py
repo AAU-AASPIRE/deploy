@@ -34,11 +34,8 @@ import sys
 import time
 import urllib.request
 
-ROBOTS = {   # the C3 Bridge of each KUKA (aaspire-internal lab-network.md)
-    "KUKA1": ("172.20.100.15", 7001),
-    "KUKA4": ("172.20.100.14", 7001),
-    "KUKA5": ("172.20.100.16", 7000),
-}
+import krl
+
 SERVER = "172.20.100.172"          # the research server, where the robot modules' service is
 JOG_LIMIT = 20.0                   # mm, one jog step at most
 ENDED = (3, 4, 5)                  # a skill's Succeeded, Failed, Aborted
@@ -157,6 +154,12 @@ def record(out: Path, name: str, row: dict) -> Path:
 
 # ---- the shuttle ----------------------------------------------------------------------------------------
 
+async def _pose(client, ns: int, xbot: int) -> tuple[float, float, float]:
+    at = [await client.nodes.objects.get_child([f"{ns}:{p}" for p in (f"PlanarShuttle{xbot}", "Equipment", "Xbot", a)])
+          for a in ("X", "Y", "Rz")]
+    return tuple([float(await n.read_value()) for n in at])
+
+
 async def _shuttle(url: str, xbot: int, moves, session: str = "calibrate") -> tuple[float, float, float]:
     """Occupy shuttle ``xbot``, make each move the iterator ``moves`` yields (absolute x, y, rz, given the
     pose it is at) until it yields None, release it; the pose it ended at."""
@@ -171,8 +174,7 @@ async def _shuttle(url: str, xbot: int, moves, session: str = "calibrate") -> tu
             return await client.nodes.objects.get_child([f"{ns}:{name}" for name in path])
 
         async def pose():
-            return tuple([float(await (await node(f"PlanarShuttle{xbot}", "Equipment", "Xbot", a)).read_value())
-                          for a in ("X", "Y", "Rz")])
+            return await _pose(client, ns, xbot)
 
         def text(value):
             return ua.Variant(value, ua.VariantType.String)
@@ -227,12 +229,7 @@ def shuttle_pose(url: str, xbot: int) -> tuple[float, float, float]:
 
     async def read():
         async with Client(url) as client:
-            ns = await client.get_namespace_index(NS)
-            values = []
-            for a in ("X", "Y", "Rz"):
-                n = await client.nodes.objects.get_child([f"{ns}:{p}" for p in (f"PlanarShuttle{xbot}", "Equipment", "Xbot", a)])
-                values.append(float(await n.read_value()))
-            return tuple(values)
+            return await _pose(client, await client.get_namespace_index(NS), xbot)
     return asyncio.run(read())
 
 
@@ -313,15 +310,14 @@ def cmd_point(args) -> int:
 
 def c3(robot: str):
     from modpy.c3bridge import C3Bridge
-    host, port = ROBOTS[robot]
-    bridge = C3Bridge(host, port, timeout=3.0)
+    bridge = C3Bridge(*krl.address(robot), timeout=3.0)
     bridge.connect()
     return bridge
 
 
 def cmd_robot(args) -> int:
-    if args.robot not in ROBOTS:
-        raise SystemExit(f"robot: one of {', '.join(ROBOTS)}")
+    if args.robot not in krl.ROBOTS:
+        raise SystemExit(f"robot: one of {', '.join(krl.ROBOTS)}")
     if args.action == "read":
         bridge = c3(args.robot)
         try:
