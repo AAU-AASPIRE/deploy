@@ -14,7 +14,7 @@ points are right, before its module runs it. The robot module (robotbench.py) is
 At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed), the enabling switch and Start held until it waits
 for a job. In T1 it moves only while a person holds both; let go and it stops. In AUT this program refuses, unless ``--aut``.
 
-The override is set to 100 % (``--override``): the program's own speeds are low, 0.1 m/s and the last 30 mm at 0.02 (AAS_FAST, AAS_SLOW). What is asked is said first, and where the tool point ended is read back. ``pick`` and
+The override is set to 100 % (``--override``): the program has its own speeds (AAS_FAST, AAS_SLOW, AAS_SWING in its AaspireVars). What is asked is said first, and where the tool point ended is read back. ``pick`` and
 ``place`` are the robot's jobs 2 and 3, which go down with the gripper as it is: ``open`` it first.
 """
 from __future__ import annotations
@@ -34,7 +34,7 @@ from modpy.devices import TcpLink
 PROGRAM = {"KUKA1": "AaspireInfeed", "KUKA4": "AaspireOutfeed", "KUKA5": "AaspireReject"}
 GRIPPER = {"KUKA1": 2, "KUKA4": 3, "KUKA5": 1}          # seen in the lab, 16 Dec 2026
 JOBS = {"home": 1, "pick": 2, "place": 3}
-ERRORS = {1: "no such job", 90: "a tool, a base, the home or a point is not filled in", 91: "no such nest or slot", 92: "the arm cannot reach it, or the air over it"}
+ERRORS = {1: "no such job", 90: "a tool, a base, the home or a point is not filled in", 91: "no such nest or slot", 92: "the arm cannot reach it, or the air over it", 93: "it ended more than 5 mm beside a place it went to joint by joint"}
 POINTER, RING = 50.0, 25.0                               # the pointer's end under the tool point; AAS_P_SHUTTLE over the holder's rim (aaspire-internal cad/teaching, cad/cell)
 PLUG = {1: 0.0, 2: -10.0, 3: 22.0, 4: 4.0}                # each nest's own plugs: their points over those of the big vial's nest, where base 6 is
 SLOT_JOB = {"KUKA1": "pick", "KUKA4": "place"}           # which of the two is at the nest
@@ -66,7 +66,8 @@ def over(bridge, what: str, product: int, tip: float) -> float:
     """AAS_OFFSET_Z for the pointer's end ``tip`` mm over a plug's point (at the nest) or the rim of the holder (at the shuttle)."""
     at_nest = what == "place"
     z = float(bridge.read(f"AAS_{'NEST' if at_nest else 'SHUTTLE'}_Z[{product}]"))
-    return round(tip + (PLUG[product] + POINTER - 1.0 - z if at_nest else POINTER - RING - z), 3)
+    drop = float(read(bridge, f"AAS_DROP[{product}]") or 1.0) if at_nest else 0.0      # the program lets go that far over the place
+    return round(tip + (PLUG[product] + POINTER - drop - z if at_nest else POINTER - RING - z), 3)
 
 
 def alike(a: str, b: str) -> bool:
