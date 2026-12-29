@@ -15,6 +15,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | The stack as one system: the state store and its vocabulary, every mapping installed, a skill call from BaSyx through the DMP to a station with its state in the store, the web UI | `tests/test_stack.py` (`pytest tests/test_stack.py --stack --stations` on a stack that is up); nightly and on demand in CI (`.github/workflows/stack.yml`) |
 | Does the DMP compile every resource aas-model authors (aas-model's catalog through aas-camel-dmp's contract test); in CI with the stack test | `scripts/check_dmp_compiles_models.sh` (uv, Maven, JDK 25) |
 | Publish every AAS of the line (aas-model's instances, the example line, the modules on their Pis) | `publish.py` |
+| Write an AASX file of each module, of the table and of the line, with the AASs of everything it is made of, their pictures and their CAD, and check it | `packages.py` |
 | A module's Raspberry Pi: install FORTE and its container (forte-runtime's `pi/`), run the module, its log | `pi.py` |
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
 | Jogging a linear axis by mm or steps, its points noted and its steps per mm measured with a calliper (`calibration/axis-<Module>.csv`) | `jog.py` |
@@ -38,6 +39,7 @@ python aas.py up --stations                                          # ... with 
 python -m pytest tests/test_stack.py --stack --stations              # the stack as one system
 python publish.py                                                    # every AAS, created or replaced
 python publish.py --url http://<server>:8081 --robots <server> --retire-old   # the lab's: also the robot modules; AASs named as before 21 Dec go
+python packages.py --out <folder>                                    # an AASX file of each module, the table and the line, with all their parts
 python pi.py install --spec ../aseptic-line/cell/modules/capping.yaml --forte ../forte-runtime/bin/forte-aarch64
 python bench.py status --spec ../aseptic-line/cell/modules/capping.yaml
 python pi.py service --spec ../aseptic-line/cell/modules/stoppering.yaml   # the module service (its image built here)
