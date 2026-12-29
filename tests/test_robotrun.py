@@ -126,17 +126,17 @@ def test_only_kuka1_goes_lower_at_the_shuttle_and_never_under_the_place(run, cap
 
 
 def test_the_nests_are_told_their_holders(run, capsys):
-    robot = Robot(**{f"AAS_NEST_BASE[{n}]": "6" for n in range(1, 5)})
-    assert run(robot, "nests")[0] == 0 and robot.log == [] and capsys.readouterr().out.count("S3") == 4
-    assert run(robot, "nests", "3=E1", "1=s3")[0] == 0 and robot.log == ["AAS_NEST_BASE[3]", "AAS_NEST_BASE[1]"]
-    assert robot.v["AAS_NEST_BASE[3]"] == "7" and "nest 3 (syringes): E1" in capsys.readouterr().out
-    for wrong in (["3=W1"], ["5=S3"], ["3"]):                                                  # W1 is KUKA1's
+    robot = Robot(**{"AAS_HOLDS[1]": "0", "AAS_HOLDS[2]": "0"})
+    assert run(robot, "nests")[0] == 0 and robot.log == [] and capsys.readouterr().out == "S3: 0 (none)\nE1: 0 (none)\n"
+    assert run(robot, "nests", "E1=3", "s3=1")[0] == 0 and robot.log == ["AAS_HOLDS[2]", "AAS_HOLDS[1]"]
+    assert robot.v["AAS_HOLDS[2]"] == "3" and "E1: 3 (syringes)" in capsys.readouterr().out
+    for wrong in (["W1=3"], ["S3=5"], ["3"]):                                                  # W1 is KUKA1's
         with pytest.raises(SystemExit):
             run(robot, "nests", *wrong)
     robot.log.clear()
     robot.v["AAS_BUSY"] = "TRUE"
-    assert run(robot, "nests", "3=S3")[0] == 1 and robot.log == []
-    assert run(Robot(), "nests")[0] == 1 and "knows only the holder at S3" in capsys.readouterr().err
+    assert run(robot, "nests", "S3=3")[0] == 1 and robot.log == []
+    assert run(Robot(), "nests")[0] == 1 and "does not know what its holders contain" in capsys.readouterr().err
 
 
 def test_the_second_holders_base_and_turn_are_entered(run, tmp_path):
@@ -169,6 +169,7 @@ def test_the_pointers_end_is_what_tip_says(run):
     assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 25 - 8.15)
     with pytest.raises(SystemExit):
         run(robot, "home", "--tip", "10")
+    assert robotrun.over(robot, "KUKA1", "pick", 3, 10.0) == pytest.approx(10 + 50 + 22 - 31.8)      # KUKA1's nest is at pick: right down
 
 
 def test_a_load_not_entered_yet_is_filled_in(run, tmp_path):
