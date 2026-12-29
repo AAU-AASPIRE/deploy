@@ -32,7 +32,8 @@ option they are only listed. Orders and products somebody made on the server sta
 
 One asset has one AAS, named after it (21 Dec): 1 and 2 describe the same table, shuttles and modules
 (``PlanarTable``, ``PlanarShuttle1``, ``StopperingModule``, ...) under the same ids, so the part published
-last replaces the other's description. Each gets its picture and its 3D models from the lab's CAD (modreg.cad). BaSyx keeps them in MongoDB: a restart of the stack keeps them.
+last replaces the other's description. Each gets its bill of materials whole, and every part without skills (an enclosure, a power
+supply) an AAS of its own (modreg.bom), and its picture and its 3D models from the lab's CAD (modreg.cad). BaSyx keeps them in MongoDB: a restart of the stack keeps them.
 """
 from __future__ import annotations
 
@@ -51,7 +52,7 @@ from aas_model.builder import build_from_model                 # noqa: E402
 from aas_model.part_instances import LOT_FACTORIES, PART_FACTORIES  # noqa: E402
 from aas_model.resource_instances import RESOURCE_FACTORIES     # noqa: E402
 from modgen import SPECS, load                                  # noqa: E402
-from modreg import cad, model, profile as profiles, pymodules   # noqa: E402
+from modreg import bom, cad, model, profile as profiles, pymodules   # noqa: E402
 from modreg.service import AasServer, mapped_last               # noqa: E402
 from reconcile import as_people_left_it                         # noqa: E402
 from switch import on_pis                                       # noqa: E402
@@ -146,7 +147,7 @@ def examples() -> dict[str, dict]:
 
 
 def send(server: AasServer, envs: dict[str, dict]) -> None:
-    envs = {name: as_people_left_it(server, env) for name, env in envs.items()}
+    envs = {env["assetAdministrationShells"][0]["idShort"]: as_people_left_it(server, env) for env in bom.complete(list(envs.values()))}
     names = {id(env): name for name, env in envs.items()}
     for env in mapped_last(list(envs.values())):
         done = server.publish(*cad.dress(env))
