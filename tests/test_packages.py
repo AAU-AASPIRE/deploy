@@ -18,7 +18,7 @@ def test_there_is_a_file_of_every_asset_of_the_line():
 
 
 @pytest.mark.parametrize("name, holds", [("Filling", {"FillingModule", "FillingElectricalBox", "FillingPowerSupply12V", "FillingStage", "FillingPump"}),
-                                         ("Rejecting", {"RejectingModule", "RejectingRobot", "RejectingRobotController"}),
+                                         ("Rejecting", {"RejectingModule", "RejectingRobot", "RejectingRobotController", "RejectingBoxFixture", "RejectBin"}),
                                          ("AAUFillingLine", {"AAUFillingLine"})])
 def test_a_file_holds_the_asset_and_all_its_parts(name, holds, tmp_path, monkeypatch):
     from modreg import aasx

@@ -6,7 +6,7 @@ their CAD (GLB to look at, STEP to work with, STL to print).
     python packages.py --out <folder> --robots <host>      # the robot modules described as served there
 
 One file per module (Filling, both Stoppering, Capping, Inspection, Loading, Unloading, Rejecting), as the registration and a
-module's own Pi (``pi.py aas``) have them, one of the planar table with its shuttles, and one of the line, which holds its own AAS
+module's own Pi (``pi.py aas``) have them, a robot's with its nest or its box for rejects besides, one of the planar table with its shuttles, and one of the line, which holds its own AAS
 and picture and names its modules: each of those has its file. Every file is read back and checked: its bills of materials against IDTA 02011 (``modreg.bom``), and
 that no file it names is missing. What the registration service's own check (ARSO, the vocabulary) finds is said beside it: the
 robots' signals have no vocabulary yet, and aas-model's table and line are not described as ARSO has them.
@@ -24,6 +24,7 @@ import publish
 
 ONTOLOGY = Path(__file__).resolve().parents[1] / "ontologies" / "ARSO"
 LINE, TABLE = "AAUFillingLine", "PlanarTable"
+BESIDE = {"Loading": ["InputNest"], "Unloading": ["GoodNest"], "Rejecting": ["RejectBin"]}       # aas-model's: what stands beside a robot
 
 
 def assets() -> dict[str, Path | None]:
@@ -43,7 +44,8 @@ def described(name: str, spec: Path | None, robots: str) -> list[dict]:
     else:
         by = publish.pymodules if publish.pymodules.runs_in_python(spec) else publish.profiles
         found = by.describe_all(module, "pi", spec_path=where)
-    return [publish.model.build(profile) for profile in found]
+    lab = publish.aas_model_instances() if name in BESIDE else {}
+    return [*(publish.model.build(profile) for profile in found), *(lab[other] for other in BESIDE.get(name, ()))]
 
 
 def pack(name: str, spec: Path | None, robots: str, out: Path) -> tuple[str, int, list[str], list[str]]:
