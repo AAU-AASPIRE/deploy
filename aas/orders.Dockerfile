@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir "pydantic>=2.9,<3" "defusedxml>=0.7,<1" "pyyaml>=6,<7" "rdflib>=7,<8" \
         "basyx-python-sdk>=2.1,<3" "gtpyhop-core==2.0.2" "pyparsing" "networkx" "ConfigSpace" "pddl" "up-enhsp==0.1.1" "numpy>=1.26" "scipy>=1.11" \
-        "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/06e896ab4a397a9880974e090bf842471d33bc3c.zip"
+        "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/519b8c2ee28ac49cea13a99a79b5ba6ebc6cf632.zip"
 # PR2 first: its build is the slow step, and changes least.
 COPY pddl-planner/third_party/unified-planning pddl-planner/third_party/unified-planning
 RUN cd pddl-planner/third_party/unified-planning/unified_planning/engines/up_pr2/pr2 \

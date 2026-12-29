@@ -171,4 +171,4 @@ def test_the_loading_module_is_loaded_with_the_vials_and_uses_one_up_per_unit():
     assert unresolved(module) == []
     assert starts(read(env)) == [nest["assetAdministrationShells"][0]["id"]]
     load = {e["idShort"]: e.get("value") for e in child({"value": [s for s in module["submodels"] if s["idShort"] == "Parameters"][0]["submodelElements"]}, "MaterialLoad")["value"]}
-    assert load["Material"].endswith("/aas/Vial2R") and float(load["Amount"]) == float(load["Capacity"]) == 25     # a full nest
+    assert load["Material"].endswith("/aas/Vial19x65") and float(load["Amount"]) == float(load["Capacity"]) == 25     # a full nest
