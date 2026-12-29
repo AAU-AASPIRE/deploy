@@ -396,6 +396,8 @@ services:
     command: ["serve", "--basyx", "http://aas-environment:8081",
               "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}",
               "--store", "http://state-store:7878", "--port", "8096", "--learn",
+              # an order says who runs it, bt-controller or the agents (D96); released only while that one is in charge at the gateway
+              "--agents", "http://agents:8095", "--gateway", "http://gateway:8096",
               # before, what is observed over OPC UA was published once a second, and every step waited for it (D70)
               # and a move's duration holds its turn since D81; since 24 Dec the simulated filling module runs at its real
               # speed (aseptic-line cell/sim, 9.9 s a filling), not ten times as fast; since 25 Dec stoppering, capping and
@@ -413,6 +415,7 @@ services:
       INFLUX_URL: http://influxdb:8086
       INFLUX_ORG: ap2030
       INFLUX_TOKEN: ${INFLUX_TOKEN:-}
+      LINE_KEY: ${LINE_KEY:-}      # the order manager's own key at the gateway, where that asks for one (LINE_KEYS)
     ports:
       - "8098:8096"      # on the host 8096 is the gateway's, 8097 the simulation's
     restart: unless-stopped
