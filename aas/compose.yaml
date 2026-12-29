@@ -437,6 +437,12 @@ services:
               "--orchestrator", "${LINE_ORCHESTRATOR:-mas}",
               "--controller", "${BT_CONTROLLER_URL:-http://bt-controller-slice:8090}", "--orders", "http://modorder:8096",
               "--store", "http://state-store:7878", "--aas", "http://aas-environment:8081"]
+    environment:
+      # With LINE_KEYS=/keys/keys.json an order needs a person's key (python -m aaspire_mas.keys aas/keys/keys.json add <name>);
+      # empty: whoever reaches the port gives orders. The folder is mounted, so a key made or taken away counts at once.
+      LINE_KEYS: "${LINE_KEYS:-}"
+    volumes:
+      - ./keys:/keys:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"     # whether the modules simulated on this computer answer
     restart: unless-stopped

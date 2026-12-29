@@ -2,6 +2,9 @@
 /modpy/manifest/
 *.aasx
 
+# Whose orders the line's gateway takes (the hashes of their keys)
+/aas/keys/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
