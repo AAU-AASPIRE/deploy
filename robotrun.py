@@ -13,8 +13,9 @@ points are right, before its module runs it. The robot module (robotbench.py) is
     python robotrun.py KUKA4 open                        # its gripper: open, close
     python robotrun.py KUKA1 place --product 3 --over 15 # KUKA1 has its nest at pick and the shuttle at place: 15 mm over a syringe on the shuttle
     python robotrun.py KUKA4 cycle 113 --over 50         # open, pick, close, place, open, home (KUKA1: from the nest to the shuttle)
+    python robotrun.py KUKA5 cycle --product 3           # KUKA5 has no nest and no slots: from the shuttle into the box for rejects (its place)
 
-At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed), the enabling switch and Start held until it waits
+At the robot, before: T1, the program selected (AaspireOutfeed; KUKA1: AaspireInfeed, KUKA5: AaspireReject), the enabling switch and Start held until it waits
 for a job. In T1 it moves only while a person holds both; let go and it stops. In AUT this program refuses, unless ``--aut``.
 
 The override is set to 100 % (``--override``): the program has its own speeds (AAS_FAST, AAS_SLOW, AAS_SWING in its AaspireVars). What is asked is said first, and where the tool point ended is read back. ``pick`` and
@@ -70,7 +71,7 @@ def points(text: str) -> dict[str, str]:
 
 def over(bridge, robot: str, what: str, product: int, tip: float) -> float:
     """AAS_OFFSET_Z for the pointer's end ``tip`` mm over a plug's point (at the nest) or the rim of the holder (at the shuttle)."""
-    at_nest = what == SLOT_JOB[robot]
+    at_nest = what == SLOT_JOB.get(robot)
     z = float(bridge.read(f"AAS_{'NEST' if at_nest else 'SHUTTLE'}_Z[{product}]"))
     drop = float(read(bridge, f"AAS_DROP[{product}]") or 1.0) if at_nest and what == "place" else 0.0      # the program lets go that far over the place
     return round(tip + (PLUG[product] + POINTER - drop - z if at_nest else POINTER - RING - z), 3)
@@ -215,10 +216,12 @@ def main(argv=None) -> int:
     low = -60 if (args.robot, args.what) == ("KUKA1", "place") else 0           # its program lets go over the place there: less, to grip at the shuttle
     if not 1 <= args.override <= 100 or not low <= args.over <= 150 or max(abs(args.x), abs(args.y)) > 20:
         p.error("the override is 1 to 100, --over 0 to 150 mm (KUKA1 place: also under 0, as far as it lets go over the place), --x and --y at most 20 mm")
-    if args.tip is not None and ((args.robot, args.what) not in (("KUKA4", "pick"), ("KUKA4", "place"), ("KUKA1", "pick")) or args.over or not 0 <= args.tip <= 100):
-        p.error("--tip is 0 to 100 mm, for pick and place of KUKA4 and pick of KUKA1, without --over")
-    if args.what in ("cycle", SLOT_JOB.get(args.robot)) and not args.slot:
+    if args.tip is not None and ((args.robot, args.what) not in (("KUKA4", "pick"), ("KUKA4", "place"), ("KUKA1", "pick"), ("KUKA5", "pick")) or args.over or not 0 <= args.tip <= 100):
+        p.error("--tip is 0 to 100 mm, for pick and place of KUKA4 and pick of KUKA1 and KUKA5, without --over")
+    if args.robot in SLOT_JOB and args.what in ("cycle", SLOT_JOB[args.robot]) and not args.slot:
         p.error("which slot, e.g. 113")
+    if args.robot not in SLOT_JOB and args.slot:
+        p.error(f"{args.robot} has no nest: no slot (say which --product)")
 
     bridge, link = C3Bridge(*krl.address(args.robot), timeout=5.0), None
     try:

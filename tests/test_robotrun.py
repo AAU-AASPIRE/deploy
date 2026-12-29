@@ -178,3 +178,16 @@ def test_a_load_not_entered_yet_is_filled_in(run, tmp_path):
     assert run(robot, "set", "--from", str(tmp_path))[0] == 0 and robot.log == ["LOAD_DATA[6]"]
     robot.v["LOAD_DATA[6]"] = robot.v["LOAD_DATA[6]"].replace("M 3.0", "M 0.4")
     assert run(robot, "set", "--from", str(tmp_path))[0] == 1
+
+
+def test_kuka5_goes_from_the_shuttle_into_the_box_without_a_slot(run):
+    robot = Robot(**{"$PRO_NAME1[]": '"AASPIREREJECT"', "AAS_SHUTTLE_Z[3]": "24.75"})
+    code, sent = run(robot, "cycle", "--product", "3", "--over", "50", name="KUKA5")
+    assert code == 0 and [j["AAS_JOB"] for j in robot.jobs] == ["2", "3", "1"] and robot.v["AAS_PRODUCT"] == "3"
+    assert all(j["AAS_SLOT"] == "0" and j["AAS_OFFSET_Z"] == "50" for j in robot.jobs)
+    assert sent == [robotrun.message(1, w) for w in ("open", "close", "open")]
+    assert run(robot, "pick", "--product", "3", "--tip", "10", name="KUKA5")[0] == 0           # the pointer over the holder's rim, as at KUKA4
+    assert float(robot.jobs[-1]["AAS_OFFSET_Z"]) == pytest.approx(10 + 50 - 25 - 24.75)
+    for wrong in (["cycle", "101"], ["place", "--tip", "10"], ["nests"]):
+        with pytest.raises(SystemExit):
+            run(robot, *wrong, name="KUKA5")
