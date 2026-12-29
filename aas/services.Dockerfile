@@ -11,7 +11,7 @@ WORKDIR /app
 RUN pip install --no-cache-dir "pydantic>=2.9,<3" "defusedxml>=0.7,<1" "pyyaml>=6,<7" "rdflib>=7,<8" \
         "gtpyhop-core==2.0.2" "basyx-python-sdk>=2.1,<3" "zeroconf>=0.132,<1" "asyncua>=1.1,<3" \
         "paho-mqtt>=2,<3" "aiohttp>=3.9,<4" "eclipse-zenoh==1.10.2" "pymongo>=4.13,<5" "requests>=2.31,<3" \
-        "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/552d0824ed9ec7a1dcf1a81cbf6b3b5de7d79e73.zip"
+        "aas-model @ https://github.com/AAU-AASPIRE/aas-model/archive/06e896ab4a397a9880974e090bf842471d33bc3c.zip"
 COPY iec61499-mgmt-py iec61499-mgmt-py
 COPY aaspire-tools aaspire-tools
 COPY aaspire-mas aaspire-mas
