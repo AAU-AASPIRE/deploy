@@ -105,7 +105,7 @@ def test_a_new_module_is_published_with_its_components_and_marked_connected(line
     server, made, placed = line
     m = plugged()
     events = made().run([m], {0: package}, now=1000.0)
-    assert sorted(server.published) == ["StopperingArm", "StopperingLinearAxis", "StopperingModule"]
+    assert {"StopperingArm", "StopperingLinearAxis", "StopperingModule", "StopperingElectricalBox", "BoxLatch"} < set(server.published)
     assert "/aasx/files/stoppering.svg" in server.files
     assert events[0]["module"] == "Stoppering" and events[0]["done"] == ["published", "placed", "connected"]
     assert server.registration() == {"Connected": "true", "Host": "172.20.100.155", "Port": "Port20",
@@ -119,14 +119,14 @@ def test_the_same_module_again_changes_nothing(line, package, monkeypatch):
     monkeypatch.setattr(reconcile, "place_in_aas", lambda *a: "there")
     m = plugged()
     assert made().run([m], {0: package}, now=1005.0) == []           # a new registration: the ledger is its file
-    assert m["aas"] == "up to date" and len(server.published) == 3
+    assert m["aas"] == "up to date" and len(server.published) == len(package.shells())
 
 
 def test_a_module_plugged_in_elsewhere_keeps_its_aas_and_gets_its_new_place(line, package):
     server, made, placed = line
     made().run([plugged()], {0: package}, now=1000.0)
     events = made().run([plugged("Port24", "north 0")], {0: package}, now=1100.0)
-    assert events[0]["done"] == ["placed", "updated"] and len(server.published) == 3
+    assert events[0]["done"] == ["placed", "updated"] and len(server.published) == len(package.shells())
     assert server.registration()["Port"] == "Port24" and server.registration()["Place"] == "north 0"
     assert server.registration()["Since"] == "1970-01-01T00:16:40+00:00"      # connected all along
 
@@ -162,7 +162,7 @@ def test_a_changed_file_replaces_the_aass(line, package):
     changed = copy.deepcopy(package)
     changed.files["/aasx/files/stoppering.svg"] += b"<!-- another picture -->"
     events = made().run([plugged()], {0: changed}, now=1010.0)
-    assert events[0]["done"][0] == "replaced" and len(server.published) == 6
+    assert events[0]["done"][0] == "replaced" and len(server.published) == 2 * len(package.shells())
 
 
 def test_a_module_registered_again_keeps_what_it_was_loaded_with(line, package):
@@ -212,7 +212,7 @@ def test_a_module_away_past_the_grace_is_disconnected_and_its_aass_stay(line, pa
                        "done": ["disconnected"]}]
     assert server.registration() == {"Connected": "false", "Host": "172.20.100.155", "Port": "", "Place": "",
                                      "Since": "1970-01-01T00:17:10+00:00"}
-    assert len(server.held["shells"]) == 3
+    assert len(server.held["shells"]) == len(package.shells())
     assert made().run([], {}, now=1100.0) == []                        # once
 
 
@@ -232,7 +232,7 @@ def test_a_module_back_is_connected_again_as_the_same_module(line, package):
     made().run([plugged()], {0: package}, now=1000.0)
     made().run([], {}, now=1100.0)
     events = made().run([plugged("Port21", "north 1")], {0: package}, now=1200.0)
-    assert events[0]["done"] == ["placed", "connected"] and len(server.published) == 3
+    assert events[0]["done"] == ["placed", "connected"] and len(server.published) == len(package.shells())
     assert server.registration()["Connected"] == "true" and server.registration()["Since"] == "1970-01-01T00:20:00+00:00"
 
 
@@ -243,6 +243,23 @@ def test_a_module_away_past_forget_has_its_aass_removed(line, package):
     events = made().run([], {}, now=1100.0 + FORGET)
     assert events[0]["done"][0].startswith("removed") and server.held["shells"] == {}
     assert made().ledger.assets == {}
+
+
+def test_a_part_that_modules_share_stays_until_the_last_of_them_is_gone(line, package):
+    """The latch of the electrical boxes has one AAS for its type, in the file of every module."""
+    from modreg import aasx, profile
+    server, made, _ = line
+    latch, arm, pump = (f"https://smartproductionlab.aau.dk/aas/{name}" for name in ("BoxLatch", "StopperingArm", "FillingPump"))
+    filling = aasx.read(aasx.of(profile.describe_all(modgen.load(modgen.SPECS / "filling.yaml"), "pi"), "Filling"))
+    other = {**plugged("Port24", "north 0", "N2"), "module": "Filling", "host": "172.20.100.156"}
+    made().run([plugged(), other], {0: package, 1: filling}, now=1000.0)
+    made().run([other], {0: filling}, now=1100.0)
+    made().run([other], {0: filling}, now=1100.0 + FORGET)
+    assert arm not in server.held["shells"] and {latch, pump} < set(server.held["shells"])
+    assert f"{latch}/submodels/HierarchicalStructures" in server.held["submodels"]
+    made().run([], {}, now=1200.0 + FORGET)
+    made().run([], {}, now=1200.0 + 2 * FORGET)
+    assert server.held == {"shells": {}, "submodels": {}}
 
 
 def test_a_module_without_an_aasx_file_is_left_alone(line):
@@ -283,7 +300,7 @@ def test_a_modules_file_is_hashed_once(line, package, monkeypatch):
     watch = made()
     for now in (1000.0, 1005.0, 1010.0):
         watch.run([plugged()], {0: package}, now=now)
-    assert len(hashed) == 1 and len(server.published) == 3
+    assert len(hashed) == 1 and len(server.published) == len(package.shells())
 
 
 def old_profiles(profiles):

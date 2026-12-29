@@ -295,7 +295,10 @@ class Reconciler:
         """An asset's AASs, as the ledger has them, removed from the server."""
         done = 0
         for kind in ("shells", "submodels"):
+            others = {item for e in self.ledger.assets.values() if e is not entry for item in e.get(kind, [])}
             for item in entry.get(kind, []):
+                if item in others:              # a part several modules have (a rail, a latch: a type AAS)
+                    continue
                 done += self.server.call("DELETE", f"{kind}/{b64(item)}") != 404
         return [f"removed ({done} items)"]
 
