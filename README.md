@@ -18,7 +18,7 @@ Deployment of an AASPIRE line: the server stack (BaSyx, MongoDB, Mosquitto, Infl
 | Write an AASX file of each module, of the table and of the line, with the AASs of everything it is made of, their pictures and their CAD, and check it | `packages.py` |
 | A module's Raspberry Pi: install FORTE and its container (forte-runtime's `pi/`), run the module, its log | `pi.py` |
 | At the bench: status, homing, moves and skills with a watchdog; the stepper's test | `bench.py`, `steptest.py` |
-| Jogging a linear axis by mm or steps, its points noted and its steps per mm measured with a calliper (`calibration/axis-<Module>.csv`) | `jog.py` |
+| Jogging a linear axis with the arrow keys (`python jog.py Filling`), by mm or steps, its points noted and its steps per mm measured with a calliper (`calibration/axis-<Module>.csv`) | `jog.py` |
 | At the robot: a robot module's status, Reset (the robot home), one skill at a time, Clear; Ctrl-C stops the module | `robotbench.py` |
 | At the robot, in T1: one job of its program at a time over the C3 Bridge, with its gripper, at any height over the point, to see whether its points are right | `robotrun.py` |
 | A robot's KRL programs over the C3 Bridge: its state and what it needs before its module can run it, our programs on it, a new program put and read back, a program read back (aaspire-internal robot-workflow.md) | `krl.py` |

@@ -1,9 +1,14 @@
 """Jog a module's linear axis by hand, note its points and calibrate its steps per mm: the module's own
 MoveAxis over OPC UA, every move under bench.py's watchdog. Only with someone at the bench.
 
+    python jog.py Filling                          # with the arrow keys; also Stoppering, Stoppering2, Capping
     python jog.py                                   # the filling module's axis, interactively
     python jog.py --spec ../aseptic-line/cell/modules/stoppering.yaml
     python jog.py --do "+20; mark FillPosition; -5; mark Rim"     # the commands given, then quit
+
+The keys: arrow down and up move the head by one step, arrow right and left make the step bigger and smaller
+(0.5, 1, 5, 10 mm), h homes it, m notes the position under a name, : takes one of the commands below, q ends.
+One press is one step: what is pressed while the head moves is dropped. Ctrl-C while it moves aborts the module.
 
 Commands (several on a line, separated by ;):
 
@@ -25,15 +30,18 @@ state for it; the measurement is recorded beside the points. Homing first is req
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 from pathlib import Path
 import shlex
 import sys
 import time
 
-from bench import PORT, SESSION, SKILL_STATES, SPECS, STATES, Bench
+from bench import PORT, SESSION, SKILL_STATES, SPECS, STATES, Bench, load
 from calibrate import record
 
 OUT = Path(__file__).resolve().parent / "calibration"
+KEY_STEPS = (0.5, 1.0, 5.0, 10.0)          # mm a press; the program times its steps, so less than 0.5 mm is not sure
 
 
 def step_rate(spec, axis: str) -> float:
@@ -176,8 +184,68 @@ class Jog:
         return True
 
 
+def read_key() -> str:
+    """The next key pressed from now on: up, down, left, right, or the character. Ctrl-C as ever."""
+    try:
+        import msvcrt
+    except ImportError:                                 # not Windows
+        import termios
+        import tty
+        fd = sys.stdin.fileno()
+        before = termios.tcgetattr(fd)
+        try:
+            tty.setcbreak(fd)
+            termios.tcflush(fd, termios.TCIFLUSH)
+            key = sys.stdin.read(1)
+            if key == "\x1b":
+                return {"A": "up", "B": "down", "C": "right", "D": "left"}.get(sys.stdin.read(2)[1:], "")
+            return key
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, before)
+    while msvcrt.kbhit():
+        msvcrt.getwch()
+    key = msvcrt.getwch()
+    if key == "\x03":
+        raise KeyboardInterrupt
+    if key in "\x00\xe0":
+        return {"H": "up", "P": "down", "M": "right", "K": "left"}.get(msvcrt.getwch(), "")
+    return key
+
+
+def by_keys(jog: Jog, key=read_key, ask=input):
+    """Jog with the arrow keys until q. A move's own messages are shown only when it did not end well."""
+    size, leave = 1, False
+    print("arrow down/up: move   right/left: bigger/smaller step   h: home   m: note the position   : a command   q: end")
+    while True:
+        print(f"\r{jog.where()}   step {KEY_STEPS[size]:g} {jog.unit}      ", end="", flush=True)
+        pressed = key()
+        if pressed == "q" and (leave or jog.position() < 0.5):
+            print()
+            return
+        leave = pressed == "q"
+        if leave:
+            print(f"\nThe head is still {jog.position():.1f} {jog.unit} down: h homes it, q again leaves it there.")
+        elif pressed in ("right", "left"):
+            size = min(max(size + (1 if pressed == "right" else -1), 0), len(KEY_STEPS) - 1)
+        elif pressed in ("down", "up", "h"):
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                way = KEY_STEPS[size] * (1 if pressed == "down" else -1)
+                ok = jog.home() if pressed == "h" else jog.go(min(max(jog.position() + way, jog.minimum), jog.maximum))
+            if not ok:
+                print(f"\n{said.getvalue().rstrip()}\nThe move did not end well: stopped here.")
+                return
+        elif pressed == "m":
+            if name := ask("\nname of this position: ").strip():
+                jog.mark(name)
+        elif pressed == ":":
+            if not jog.do(ask("\njog> ")):
+                return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("module", nargs="?", help="the module's name, e.g. Filling: jog it with the arrow keys")
     parser.add_argument("--spec", default=str(SPECS / "filling.yaml"), help="module spec (its target names the Pi)")
     parser.add_argument("--target", default="pi")
     parser.add_argument("--host", help="default: the target's host in the spec")
@@ -187,6 +255,11 @@ def main():
     parser.add_argument("--out", type=Path, default=OUT, help="folder of the CSV (default calibration/)")
     parser.add_argument("--do", help="commands separated by ; instead of asking")
     args = parser.parse_args()
+    if args.module:
+        names = {load(path).module.lower(): path for path in SPECS.glob("*.yaml")}
+        if args.module.lower() not in names:
+            sys.exit(f"no module {args.module}: {', '.join(sorted(names))}")
+        args.spec = str(names[args.module.lower()])
     bench = Bench(args)
     jog = Jog(bench, args.out, args.steps_per_mm)
     print(f"{bench.spec.module} on {bench.host}: {bench.axis.name}, {jog.steps_per_mm:g} steps per mm at "
@@ -195,6 +268,9 @@ def main():
         print("Occupy ->", bench.ua.call("Occupation/Occupy", SESSION))
         jog.ready()
         print(jog.where())
+        if args.module and args.do is None:
+            by_keys(jog)
+            return
         lines = args.do.split(";") if args.do is not None else None
         while True:
             if lines is not None:
