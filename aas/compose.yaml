@@ -284,7 +284,9 @@ services:
       ALLOW_EDITING: 'true'
       # Styling
       LOGO_PATH: novo-logo.png
-      PRIMARY_COLOR: '#000eaa'
+      # The same blue on both, but lighter where it stands on black: the chosen tab could not be read.
+      PRIMARY_LIGHT_COLOR: '#000eaa'
+      PRIMARY_DARK_COLOR: '#8f9bff'
       COPYRIGHT_NAME: "Aalborg University"
     # Where the browser reaches a stack: the profiles Local (this computer, selected first), Lab (the server) and
     # Default (the web UI's example), switched in its settings; server.yaml mounts the server's copy (Lab first).
